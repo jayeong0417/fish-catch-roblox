@@ -14,6 +14,7 @@ end
 Biomes.List = {
 	{
 		Id = "Reef", Name = "산호초", Start = 0, End = 30,
+		UiColor = rgb(240, 100, 130), Icon = "🪸",
 		Wall = rgb(240, 215, 160), Decor = { rgb(255, 120, 140), rgb(255, 170, 60), rgb(180, 90, 220) }, Glow = false,
 		Tint = rgb(200, 240, 255), IncomeBase = 1,
 		Fish = {
@@ -25,6 +26,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Kelp", Name = "해초 숲", Start = 30, End = 70,
+		UiColor = rgb(50, 160, 70), Icon = "🌿",
 		Wall = rgb(70, 120, 70), Decor = { rgb(40, 160, 60), rgb(90, 190, 70), rgb(30, 110, 50) }, Glow = false,
 		Tint = rgb(180, 240, 210), IncomeBase = 5,
 		Fish = {
@@ -36,6 +38,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Wreck", Name = "난파선", Start = 70, End = 120,
+		UiColor = rgb(150, 100, 55), Icon = "⚓",
 		Wall = rgb(110, 80, 55), Decor = { rgb(140, 95, 55), rgb(90, 60, 40), rgb(255, 200, 50) }, Glow = false,
 		Tint = rgb(170, 210, 230), IncomeBase = 25,
 		Fish = {
@@ -47,6 +50,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Ice", Name = "얼음 바다", Start = 120, End = 180,
+		UiColor = rgb(110, 195, 240), Icon = "❄️",
 		Wall = rgb(210, 235, 250), Decor = { rgb(170, 220, 255), rgb(255, 255, 255), rgb(120, 190, 240) }, Glow = false,
 		Tint = rgb(190, 225, 255), IncomeBase = 120,
 		Fish = {
@@ -58,6 +62,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Glow", Name = "해파리 동굴", Start = 180, End = 250,
+		UiColor = rgb(150, 80, 220), Icon = "🪼",
 		Wall = rgb(50, 40, 90), Decor = { rgb(90, 255, 230), rgb(255, 90, 230), rgb(140, 120, 255) }, Glow = true,
 		Tint = rgb(190, 170, 255), IncomeBase = 600,
 		Fish = {
@@ -69,6 +74,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Abyss", Name = "심해", Start = 250, End = 330,
+		UiColor = rgb(35, 55, 115), Icon = "🌑",
 		Wall = rgb(25, 30, 50), Decor = { rgb(40, 50, 80), rgb(80, 255, 255), rgb(255, 255, 120) }, Glow = true,
 		Tint = rgb(130, 150, 210), IncomeBase = 3000,
 		Fish = {
@@ -80,6 +86,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Lava", Name = "용암 해구", Start = 330, End = 410,
+		UiColor = rgb(225, 75, 25), Icon = "🌋",
 		Wall = rgb(60, 35, 30), Decor = { rgb(255, 110, 20), rgb(255, 60, 20), rgb(40, 30, 30) }, Glow = true,
 		Tint = rgb(255, 190, 160), IncomeBase = 15000,
 		Fish = {
@@ -91,6 +98,7 @@ Biomes.List = {
 	},
 	{
 		Id = "Ruins", Name = "잃어버린 도시", Start = 410, End = 500,
+		UiColor = rgb(215, 170, 50), Icon = "🏛️",
 		Wall = rgb(225, 220, 205), Decor = { rgb(255, 210, 60), rgb(130, 230, 255), rgb(245, 245, 235) }, Glow = true,
 		Tint = rgb(255, 245, 210), IncomeBase = 75000,
 		Fish = {

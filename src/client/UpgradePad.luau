@@ -24,13 +24,11 @@ function UpgradePad.new(gui, Kit)
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -24),
 		Size = UDim2.fromOffset(400, 150),
-		BackgroundColor3 = T.Bg,
-		BackgroundTransparency = Kit.BgTransparency,
+		BackgroundColor3 = T.Panel,
 		Visible = false,
 		Parent = gui,
 	})
-	Kit.corner(card, 20)
-	Kit.stroke(card)
+	Kit.brick(card, 18)
 	Kit.autoScale(card)
 	local title = Kit.label(card, "", { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -32, 0, 28), TextColor3 = T.Yellow })
 	local info = Kit.label(card, "", { Position = UDim2.fromOffset(16, 42), Size = UDim2.new(1, -32, 0, 24), TextColor3 = T.Sub })
@@ -56,7 +54,7 @@ function UpgradePad.new(gui, Kit)
 		local current = Gym.Levels[level]
 		local nextLevel = Gym.Levels[level + 1]
 		if nextLevel then
-			title.Text = string.format("⬆️ %s → %s", current.Name, nextLevel.Name)
+			title.Text = string.format("%s → %s", current.Name, nextLevel.Name)
 			info.Text = string.format("경험치 +%s/초 → +%s/초  (%d/%d단계)", Format.Number(current.Gain), Format.Number(nextLevel.Gain), level, Gym.MaxLevel)
 			button.Text = "업그레이드  💵 " .. Format.Number(nextLevel.Cost)
 			button.BackgroundColor3 = if data.Cash >= nextLevel.Cost then T.Green else T.Gray

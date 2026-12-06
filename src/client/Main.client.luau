@@ -78,48 +78,46 @@ local statsFrame = Kit.new("Frame", {
 	-- 모바일은 왼쪽 아래 조이스틱을 가리지 않게 조금 위로
 	Position = UDim2.new(0, 14, 1, if isTouchOnly then -190 else -14),
 	Size = UDim2.fromOffset(250, 128),
-	BackgroundColor3 = T.Bg,
-	BackgroundTransparency = Kit.BgTransparency,
+	BackgroundTransparency = 1,
 	Parent = gui,
 })
-Kit.corner(statsFrame, 18)
-Kit.stroke(statsFrame)
 Kit.autoScale(statsFrame)
 Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = statsFrame })
 Kit.list(statsFrame, 6)
 
 local levelRow = Kit.new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = statsFrame })
-local levelLabel = Kit.label(levelRow, "", { Size = UDim2.new(0, 70, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow })
-local xpBg = Kit.new("Frame", { Position = UDim2.new(0, 74, 0.5, -8), Size = UDim2.new(1, -74, 0, 16), BackgroundColor3 = Color3.fromRGB(8, 25, 45), BackgroundTransparency = 0.3, Parent = levelRow })
-Kit.corner(xpBg, 8)
+local levelLabel = Kit.label(levelRow, "", { Size = UDim2.new(0, 70, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow, TextStrokeTransparency = 0 })
+local xpBg = Kit.new("Frame", { Position = UDim2.new(0, 74, 0.5, -8), Size = UDim2.new(1, -74, 0, 16), BackgroundColor3 = Color3.fromRGB(30, 30, 40), BackgroundTransparency = 0.2, Parent = levelRow })
+Kit.corner(xpBg, 4)
+Kit.stroke(xpBg, nil, 2)
 local xpFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Purple, Parent = xpBg })
-Kit.corner(xpFill, 8)
+Kit.corner(xpFill, 4)
+Kit.gradient(xpFill)
 local xpText = Kit.label(xpBg, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3, TextStrokeTransparency = 0.4 })
 xpText:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
 
-local strengthLabel = Kit.label(statsFrame, "💪: 0", { Size = UDim2.new(1, 0, 0, 34), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2 })
+local strengthLabel = Kit.label(statsFrame, "💪: 0", { Size = UDim2.new(1, 0, 0, 34), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, TextStrokeTransparency = 0 })
 strengthLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
 local cashRow = Kit.new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 3, Parent = statsFrame })
-local cashLabel = Kit.label(cashRow, "💵: 0", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 255, 170) })
+local cashLabel = Kit.label(cashRow, "💵: 0", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 255, 170), TextStrokeTransparency = 0 })
 cashLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
-local incomeLabel = Kit.label(cashRow, "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 2), Size = UDim2.new(0.45, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = T.Sub })
+local incomeLabel = Kit.label(cashRow, "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 2), Size = UDim2.new(0.45, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = T.Sub, TextStrokeTransparency = 0.2 })
 incomeLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 16
 
 -- 낚시 상태 (미끼가 내려가는 중... 등)
 local statusLabel = Kit.new("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 14),
+	Position = UDim2.new(0.5, 0, 0, 20),
 	Size = UDim2.fromOffset(480, 38),
-	BackgroundColor3 = T.Bg,
-	BackgroundTransparency = Kit.BgTransparency,
+	BackgroundColor3 = T.Blue,
 	Font = Kit.Font,
 	TextScaled = true,
 	TextColor3 = T.Text,
+	TextStrokeTransparency = 0.5,
 	Visible = false,
 	Parent = gui,
 })
-Kit.corner(statusLabel, 19)
-Kit.stroke(statusLabel)
+Kit.brick(statusLabel, 12)
 Kit.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = statusLabel })
 Kit.autoScale(statusLabel)
 
@@ -137,8 +135,9 @@ local function iconButton(parent, icon, caption, order, onClick)
 		LayoutOrder = order,
 		Parent = parent,
 	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(0, 18), Parent = b })
+	Kit.new("UICorner", { CornerRadius = UDim.new(0, 14), Parent = b })
 	Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+	Kit.studs(b, 14) -- 레고 블록처럼 위에 스터드 2개
 	local iconLabel = Kit.new("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 4),
@@ -152,18 +151,18 @@ local function iconButton(parent, icon, caption, order, onClick)
 	local cap = Kit.label(b, caption, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 18), TextStrokeTransparency = 0.3 })
 	cap:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 15
 	b.MouseEnter:Connect(function()
-		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(84, 84) }):Play()
+		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0.05 }):Play()
 	end)
 	b.MouseLeave:Connect(function()
-		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(78, 78) }):Play()
+		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0.2 }):Play()
 	end)
 	b.Activated:Connect(onClick)
 	return b
 end
 
-local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0), Size = UDim2.fromOffset(84, 190), BackgroundTransparency = 1, Parent = gui })
+local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0), Size = UDim2.fromOffset(84, 200), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(leftCol)
-Kit.list(leftCol, 12).HorizontalAlignment = Enum.HorizontalAlignment.Center
+Kit.list(leftCol, 20).HorizontalAlignment = Enum.HorizontalAlignment.Center
 iconButton(leftCol, "🛒", "상점", 1, function()
 	toggle(panels.Shop)
 end)
@@ -171,9 +170,9 @@ iconButton(leftCol, "🎒", "가방", 2, function()
 	toggle(panels.Inventory)
 end)
 
-local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.42, 0), Size = UDim2.fromOffset(84, 190), BackgroundTransparency = 1, Parent = gui })
+local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.42, 0), Size = UDim2.fromOffset(84, 200), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(rightCol)
-Kit.list(rightCol, 12).HorizontalAlignment = Enum.HorizontalAlignment.Center
+Kit.list(rightCol, 20).HorizontalAlignment = Enum.HorizontalAlignment.Center
 iconButton(rightCol, "🐟", "펫", 1, function()
 	toggle(panels.Pets)
 end)
@@ -207,27 +206,35 @@ FishingFx.Start({
 -------------------------------------------------------------------------------
 -- 아래쪽: 파워 게이지 (구멍 둘레 노란 바닥에 들어가면 자동으로 나타남)
 -------------------------------------------------------------------------------
-local bottom = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(460, 150), BackgroundTransparency = 1, Parent = gui })
+local bottom = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(640, 170), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(bottom)
 
-local holdingBar = Kit.new("Frame", { Position = UDim2.fromOffset(0, -54), Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = T.Yellow, Visible = false, Parent = bottom })
-Kit.corner(holdingBar, 16)
-Kit.stroke(holdingBar)
-local holdingText = Kit.label(holdingBar, "", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -120, 1, 0), TextColor3 = Color3.new(0.1, 0.1, 0.1), TextXAlignment = Enum.TextXAlignment.Left })
+local holdingBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -60), Size = UDim2.fromOffset(460, 46), BackgroundColor3 = T.Yellow, Visible = false, Parent = bottom })
+Kit.brick(holdingBar, 12)
+local holdingText = Kit.label(holdingBar, "", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -120, 1, 0), TextColor3 = Color3.fromRGB(40, 30, 10), TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left })
 Kit.button(holdingBar, "취소", T.Red, function()
 	Remotes.Get("CancelHold"):FireServer()
 end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 
-local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 110), BackgroundTransparency = 1, Visible = false, Parent = bottom })
-local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 24), TextStrokeTransparency = 0.3 })
-local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Bg, BackgroundTransparency = Kit.BgTransparency, Parent = gaugeFrame })
-Kit.corner(gaugeBg, 17)
-Kit.stroke(gaugeBg)
-local gaugeFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Green, Parent = gaugeBg })
-Kit.corner(gaugeFill, 17)
-Kit.gradient(gaugeFill)
-local gaugeText = Kit.label(gaugeBg, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-local gaugeHint = Kit.label(gaugeFrame, "👆 화면 아무 곳이나 클릭하면 미끼를 던져요!", { Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 0, 0, 30), TextColor3 = T.Yellow, TextStrokeTransparency = 0.2 })
+-- 파워 게이지: 레고 블록 칸 10개 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다. 하얀 바 위치가 파워
+local SEGMENTS = 10
+local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, Parent = bottom })
+local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 28), TextStrokeTransparency = 0 })
+local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = gaugeFrame })
+Kit.corner(gaugeBg, 8)
+Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 4, Parent = gaugeBg })
+local cells = Kit.new("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), BackgroundTransparency = 1, Parent = gaugeBg })
+Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = cells })
+for i = 1, SEGMENTS do
+	local a = (i - 1) / (SEGMENTS - 1)
+	local color = if a < 0.5 then T.Green:Lerp(T.Yellow, a * 2) else T.Yellow:Lerp(T.Red, (a - 0.5) * 2)
+	local cell = Kit.new("Frame", { Size = UDim2.new(1 / SEGMENTS, -6 + 6 / SEGMENTS, 1, 0), BackgroundColor3 = color, LayoutOrder = i, Parent = cells })
+	Kit.brick(cell, 10)
+end
+local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 24), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
+Kit.corner(powerBar, 4)
+Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerBar })
+local gaugeHint = Kit.label(gaugeFrame, "👆 화면 아무 곳이나 클릭하면 미끼를 던져요!", { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 30), TextColor3 = T.Yellow, TextStrokeTransparency = 0 })
 
 local gaugeActive = false
 local gaugeStart = 0
@@ -289,15 +296,6 @@ Remotes.Get("BaitFx").OnClientEvent:Connect(function(info)
 	end
 end)
 
-local function expectedText(p)
-	if not Data then
-		return ""
-	end
-	local depth = Data.Computed.MaxDepth * p
-	local biome = Biomes.ForDepth(depth)
-	return string.format("%d%%  ·  깊이 %dm  ·  %s", math.floor(p * 100), math.floor(depth), biome.Name)
-end
-
 -------------------------------------------------------------------------------
 -- 매 프레임 업데이트
 -------------------------------------------------------------------------------
@@ -314,9 +312,7 @@ RunService.RenderStepped:Connect(function()
 		local phase = t % 2
 		power = if phase <= 1 then phase else 2 - phase
 		power = math.max(power, 0.02)
-		gaugeFill.Size = UDim2.fromScale(power, 1)
-		gaugeFill.BackgroundColor3 = T.Green:Lerp(T.Yellow, math.min(1, power * 2)):Lerp(T.Red, math.max(0, power * 2 - 1))
-		gaugeText.Text = expectedText(power)
+		powerBar.Position = UDim2.new(power, 6 - 12 * power, 0.5, 0)
 		gaugeHint.TextTransparency = 0.25 + 0.25 * math.sin(os.clock() * 6)
 	end
 end)
@@ -383,7 +379,7 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 
 	local bait = Baits.Get(data.EquippedBait) or Baits.Get(Baits.Default)
 	local luckText = if c.LuckMult > 1 then string.format(" · 🍀x%.1f", c.LuckMult) else ""
-	gaugeInfo.Text = string.format("미끼: %s (무한) · 행운 x%.1f%s · 최대 %dm", bait.Name, c.Luck, luckText, math.floor(c.MaxDepth))
+	gaugeInfo.Text = string.format("미끼: %s · 행운 x%.1f%s · 최대 %dm", bait.Name, c.Luck, luckText, math.floor(c.MaxDepth))
 
 	if c.Holding and data.Fish[c.Holding] then
 		local fish = Biomes.GetFish(data.Fish[c.Holding])

@@ -331,12 +331,6 @@ local function buildFloor(hub)
 	-- 물 표면
 	local water = part({ Name = "WaterSurface", Size = Vector3.new(hh * 2, 0.4, hh * 2), Position = hc + Vector3.new(0, -1.6, 0), Color = Color3.fromRGB(40, 150, 220), Material = Enum.Material.SmoothPlastic, Transparency = 0.45, CanCollide = false, CanQuery = false, CastShadow = false, Parent = hub })
 	water:SetAttribute("NoLego", true)
-	-- 안내 표지판
-	local signPos = hc + Vector3.new(0, 9, -zh - 2)
-	sign(hub, "🎣 여기서 미끼를 던져요!", CFrame.lookAt(signPos, signPos + Vector3.new(0, 0, 1)), 18, Color3.fromRGB(13, 105, 172))
-	for _, x in { -7, 7 } do
-		part({ Name = "SignPost", Size = Vector3.new(0.8, 7, 0.8), Position = hc + Vector3.new(x, 3.5, -zh - 2), Color = Color3.fromRGB(99, 95, 98), CanCollide = false, Parent = hub })
-	end
 end
 
 -------------------------------------------------------------------------------
@@ -497,7 +491,6 @@ local function buildTank(hub, i)
 	local padPos = Vector3.new(x + 8, 0, equipCenter.Z)
 	local pad = part({ Name = "UpgradePad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 7, 7), CFrame = CFrame.new(padPos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(75, 190, 110), CanCollide = false, Parent = model })
 	part({ Name = "UpgradePadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 8, 8), CFrame = CFrame.new(padPos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(240, 245, 250), CanCollide = false, Parent = model })
-	textGui(pad, Enum.NormalId.Right, Vector2.new(200, 200), "⬆️\n업그레이드")
 	CollectionService:AddTag(pad, "UpgradePad")
 
 	local fishFolder = Instance.new("Folder")

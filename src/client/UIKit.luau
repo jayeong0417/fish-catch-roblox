@@ -1,27 +1,37 @@
 --!nocheck
--- UI 만들기 도우미
+-- UI 만들기 도우미 (레고 스타일)
+-- 버튼·창·알림은 레고 블록처럼: 선명한 색, 진한 테두리, 위쪽에 뽈록 튀어나온 스터드.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local Kit = {}
 
--- 바다 느낌의 부드러운 색 (반투명 남색 바탕 + 밝은 포인트 색)
+-- 레고 블록 색
 Kit.Theme = {
-	Bg = Color3.fromRGB(16, 42, 72),
-	Panel = Color3.fromRGB(22, 54, 90),
-	Row = Color3.fromRGB(34, 74, 116),
+	Bg = Color3.fromRGB(35, 40, 48),
+	Panel = Color3.fromRGB(13, 105, 172), -- 레고 파랑
+	Row = Color3.fromRGB(10, 78, 130),
 	Text = Color3.fromRGB(255, 255, 255),
-	Sub = Color3.fromRGB(180, 215, 240),
-	Blue = Color3.fromRGB(45, 150, 230),
-	Green = Color3.fromRGB(55, 190, 120),
-	Red = Color3.fromRGB(230, 85, 95),
-	Yellow = Color3.fromRGB(255, 205, 70),
-	Purple = Color3.fromRGB(150, 110, 240),
-	Orange = Color3.fromRGB(255, 150, 60),
-	Gray = Color3.fromRGB(95, 120, 150),
+	Sub = Color3.fromRGB(205, 225, 245),
+	Blue = Color3.fromRGB(0, 133, 230),
+	Green = Color3.fromRGB(40, 165, 70),
+	Red = Color3.fromRGB(215, 40, 40),
+	Yellow = Color3.fromRGB(250, 200, 10),
+	Purple = Color3.fromRGB(130, 80, 200),
+	Orange = Color3.fromRGB(245, 125, 30),
+	Gray = Color3.fromRGB(110, 115, 125),
 }
-Kit.Font = Enum.Font.BuilderSansBold
-Kit.BgTransparency = 0.25
+Kit.Font = Enum.Font.FredokaOne
+Kit.BgTransparency = 0.15
+
+local function darker(c: Color3, a: number)
+	return c:Lerp(Color3.new(0, 0, 0), a)
+end
+local function lighter(c: Color3, a: number)
+	return c:Lerp(Color3.new(1, 1, 1), a)
+end
+Kit.Darker = darker
+Kit.Lighter = lighter
 
 function Kit.new(className: string, props, children)
 	local obj = Instance.new(className)
@@ -40,30 +50,94 @@ function Kit.new(className: string, props, children)
 end
 
 function Kit.corner(obj, radius)
-	Kit.new("UICorner", { CornerRadius = UDim.new(0, radius or 10), Parent = obj })
+	Kit.new("UICorner", { CornerRadius = UDim.new(0, radius or 6), Parent = obj })
 	return obj
 end
 
--- 테두리: 검정 대신 은은한 흰 테두리로 (색을 주면 그 색으로 살짝)
+-- 진한 테두리 (색을 주면 그 색으로)
 function Kit.stroke(obj, color, thickness)
 	local soft = color == nil or color == Color3.new(0, 0, 0)
 	Kit.new("UIStroke", {
-		Color = if soft then Color3.new(1, 1, 1) else color,
-		Transparency = if soft then 0.7 else 0.35,
-		Thickness = math.min(thickness or 1.5, 2),
+		Color = if soft then Color3.fromRGB(15, 20, 30) else color,
+		Transparency = if soft then 0.15 else 0.1,
+		Thickness = thickness or 2.5,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = obj,
 	})
 	return obj
 end
 
--- 위는 밝고 아래는 살짝 어두운 그라데이션 (버튼을 말랑하게)
+-- 위는 밝고 아래는 어두운 그라데이션 (블록 입체감)
 function Kit.gradient(obj)
 	Kit.new("UIGradient", {
 		Rotation = 90,
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 210, 220)),
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(235, 235, 235)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(185, 185, 185)),
+		}),
 		Parent = obj,
 	})
+	return obj
+end
+
+-- 레고 스터드: obj 위쪽 테두리에 뽈록 튀어나온 작은 블록들
+function Kit.studs(obj, size: number?)
+	size = size or 12
+	local holder = Kit.new("Frame", {
+		Name = "Studs",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 0, 1),
+		Size = UDim2.new(1, 0, 0, math.floor(size * 0.55)),
+		ZIndex = obj.ZIndex,
+		Parent = obj,
+	})
+	Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, size), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
+	local function rebuild()
+		for _, c in holder:GetChildren() do
+			if c:IsA("Frame") then
+				c:Destroy()
+			end
+		end
+		local width = if obj.Size.X.Scale == 0 then obj.Size.X.Offset else obj.AbsoluteSize.X
+		local count = math.clamp(math.floor((width + size) / (size * 2)) - 1, 1, 12)
+		local color = lighter(obj.BackgroundColor3, 0.12)
+		for i = 1, count do
+			local stud = Kit.new("Frame", {
+				Size = UDim2.new(0, size, 1, 0),
+				BackgroundColor3 = color,
+				BackgroundTransparency = obj.BackgroundTransparency,
+				LayoutOrder = i,
+				ZIndex = obj.ZIndex,
+				Parent = holder,
+			})
+			Kit.new("UICorner", { CornerRadius = UDim.new(0, math.floor(size * 0.3)), Parent = stud })
+			Kit.new("UIStroke", { Color = darker(obj.BackgroundColor3, 0.5), Thickness = 1.5, Transparency = 0.15, Parent = stud })
+		end
+	end
+	rebuild()
+	obj:GetPropertyChangedSignal("Size"):Connect(rebuild)
+	obj:GetPropertyChangedSignal("BackgroundColor3"):Connect(rebuild)
+	if obj.Size.X.Scale ~= 0 then
+		obj:GetPropertyChangedSignal("AbsoluteSize"):Connect(rebuild)
+	end
+	return holder
+end
+
+-- 레고 블록 모양: 각진 둥근 모서리 + 같은 색의 진한 테두리 + 입체 그라데이션 (+ 스터드)
+function Kit.brick(obj, studSize: number?, noStuds: boolean?)
+	Kit.corner(obj, 6)
+	local stroke = Kit.new("UIStroke", { Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = obj })
+	local function update()
+		stroke.Color = darker(obj.BackgroundColor3, 0.55)
+	end
+	update()
+	obj:GetPropertyChangedSignal("BackgroundColor3"):Connect(update)
+	Kit.gradient(obj)
+	if not noStuds then
+		Kit.studs(obj, studSize)
+	end
 	return obj
 end
 
@@ -74,8 +148,8 @@ function Kit.label(parent, text, props)
 		Text = text,
 		TextColor3 = Kit.Theme.Text,
 		TextScaled = true,
-		TextStrokeColor3 = Color3.fromRGB(10, 30, 55),
-		TextStrokeTransparency = 0.6,
+		TextStrokeColor3 = Color3.fromRGB(15, 20, 30),
+		TextStrokeTransparency = 0.5,
 		Size = UDim2.new(1, 0, 0, 24),
 		Parent = parent,
 	})
@@ -93,18 +167,18 @@ function Kit.button(parent, text, color, onClick, props)
 		Font = Kit.Font,
 		Text = text,
 		TextColor3 = Kit.Theme.Text,
+		TextStrokeColor3 = Color3.fromRGB(15, 20, 30),
+		TextStrokeTransparency = 0.5,
 		TextScaled = true,
 		Size = UDim2.fromOffset(120, 40),
 		Parent = parent,
 	})
-	Kit.corner(b, 14)
-	Kit.stroke(b)
-	Kit.gradient(b)
-	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), Parent = b })
+	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 4), Parent = b })
 	Kit.new("UITextSizeConstraint", { MaxTextSize = 24, Parent = b })
 	for k, v in props or {} do
 		b[k] = v
 	end
+	Kit.brick(b, 9)
 	if onClick then
 		b.Activated:Connect(onClick)
 	end
@@ -152,29 +226,29 @@ function Kit.watchViewport()
 	update()
 end
 
--- 가운데 창(패널)
+-- 가운데 창(패널): 레고 파랑 판 + 위에 스터드
 function Kit.panel(gui, title, width, height)
 	local frame = Kit.new("Frame", {
 		Name = title,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.52),
 		Size = UDim2.fromOffset(width or 560, height or 520),
 		BackgroundColor3 = Kit.Theme.Panel,
-		BackgroundTransparency = 0.08,
 		Visible = false,
 		ZIndex = 5,
 		Parent = gui,
 	})
-	Kit.corner(frame, 20)
-	Kit.stroke(frame)
+	Kit.corner(frame, 8)
+	Kit.new("UIStroke", { Color = darker(Kit.Theme.Panel, 0.55), Thickness = 4, Parent = frame })
+	Kit.studs(frame, 22)
 	Kit.autoScale(frame)
 	Kit.label(frame, title, { Size = UDim2.new(1, -70, 0, 40), Position = UDim2.fromOffset(16, 8), TextXAlignment = Enum.TextXAlignment.Left, Name = "Title" })
 	local close = Kit.button(frame, "✕", Kit.Theme.Red, function()
 		frame.Visible = false
 	end, { Size = UDim2.fromOffset(44, 40), Position = UDim2.new(1, -54, 0, 8) })
 	close.Name = "Close"
-	local tabs = Kit.new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 54), Size = UDim2.new(1, -24, 0, 0), Parent = frame })
-	Kit.list(tabs, 6, true)
+	local tabs = Kit.new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 58), Size = UDim2.new(1, -24, 0, 0), Parent = frame })
+	Kit.list(tabs, 8, true)
 	local content = Kit.new("ScrollingFrame", {
 		Name = "Content",
 		BackgroundTransparency = 1,
@@ -186,38 +260,44 @@ function Kit.panel(gui, title, width, height)
 		ScrollBarThickness = 8,
 		Parent = frame,
 	})
-	Kit.list(content, 6)
-	Kit.new("UIPadding", { PaddingRight = UDim.new(0, 10), Parent = content })
+	Kit.list(content, 8)
+	Kit.new("UIPadding", { PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), Parent = content })
 	return frame, content, tabs
 end
 
 -- 패널 위쪽에 탭 버튼 만들기. 탭을 쓰면 내용이 아래로 내려감
 function Kit.setTabs(frame, tabs, names, current, onSelect)
 	Kit.clear(tabs)
-	tabs.Size = UDim2.new(1, -24, 0, 40)
-	frame.Content.Position = UDim2.fromOffset(12, 102)
-	frame.Content.Size = UDim2.new(1, -24, 1, -114)
+	tabs.Size = UDim2.new(1, -24, 0, 44)
+	frame.Content.Position = UDim2.fromOffset(12, 108)
+	frame.Content.Size = UDim2.new(1, -24, 1, -120)
 	for i, name in names do
 		local b = Kit.button(tabs, name, if name == current then Kit.Theme.Yellow else Kit.Theme.Gray, function()
 			onSelect(name)
-		end, { Size = UDim2.fromOffset(120, 38), LayoutOrder = i })
+		end, { Size = UDim2.fromOffset(120, 40), LayoutOrder = i })
 		if name == current then
-			b.TextColor3 = Color3.new(0.1, 0.1, 0.1)
+			b.TextColor3 = Color3.fromRGB(40, 30, 10)
+			b.TextStrokeTransparency = 1
 		end
 	end
 end
 
--- 한 줄짜리 목록 아이템
+-- 한 줄짜리 목록 아이템 (납작한 레고 판)
 function Kit.row(parent, height, order)
-	local r = Kit.new("Frame", { BackgroundColor3 = Kit.Theme.Row, BackgroundTransparency = 0.15, Size = UDim2.new(1, 0, 0, height or 64), LayoutOrder = order or 0, Parent = parent })
-	Kit.corner(r, 14)
+	local r = Kit.new("Frame", { BackgroundColor3 = Kit.Theme.Row, Size = UDim2.new(1, 0, 0, height or 64), LayoutOrder = order or 0, Parent = parent })
+	Kit.corner(r, 6)
+	Kit.new("UIStroke", { Color = darker(Kit.Theme.Row, 0.5), Thickness = 2, Parent = r })
 	return r
 end
 
+-- 동그란 색 표시 (레고 동그란 판 느낌)
 function Kit.swatch(parent, color, size)
 	local s = Kit.new("Frame", { BackgroundColor3 = color, Size = UDim2.fromOffset(size or 44, size or 44), Position = UDim2.fromOffset(10, 10), Parent = parent })
-	Kit.corner(s, 22)
-	Kit.stroke(s)
+	Kit.corner(s, 8)
+	Kit.new("UIStroke", { Color = darker(color, 0.5), Thickness = 2, Parent = s })
+	local stud = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = lighter(color, 0.15), Parent = s })
+	Kit.corner(stud, 100)
+	Kit.new("UIStroke", { Color = darker(color, 0.35), Thickness = 1.5, Parent = stud })
 	return s
 end
 
@@ -226,14 +306,14 @@ local toastHolder
 function Kit.initToasts(gui)
 	toastHolder = Kit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 64),
+		Position = UDim2.new(0.5, 0, 0, 70),
 		Size = UDim2.fromOffset(520, 300),
 		BackgroundTransparency = 1,
 		ZIndex = 20,
 		Parent = gui,
 	})
 	Kit.autoScale(toastHolder)
-	local layout = Kit.list(toastHolder, 6)
+	local layout = Kit.list(toastHolder, 14)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 end
 
@@ -255,21 +335,20 @@ function Kit.toast(text, kind)
 		Font = Kit.Font,
 		Text = text,
 		TextColor3 = Kit.Theme.Text,
+		TextStrokeColor3 = Color3.fromRGB(15, 20, 30),
+		TextStrokeTransparency = 0.5,
 		TextWrapped = true,
 		TextSize = 19,
-		BackgroundTransparency = 0.12,
 		Size = UDim2.fromOffset(460, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = toastCount,
 		ZIndex = 20,
 		Parent = toastHolder,
 	})
-	Kit.corner(t, 14)
-	Kit.stroke(t)
 	Kit.new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = t })
-	local children = toastHolder:GetChildren()
+	Kit.brick(t, 10)
 	local labels = {}
-	for _, c in children do
+	for _, c in toastHolder:GetChildren() do
 		if c:IsA("TextLabel") then
 			table.insert(labels, c)
 		end
@@ -282,30 +361,27 @@ function Kit.toast(text, kind)
 	end
 	task.delay(3.5, function()
 		if t.Parent then
-			TweenService:Create(t, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
-			task.wait(0.4)
 			t:Destroy()
 		end
 	end)
 end
 
--- 화면 가운데 크게 뜨는 글씨 (잡았다! 등)
+-- 화면 가운데 크게 뜨는 글씨 (낚았다! 등)
 function Kit.bigText(gui, text, color)
 	local l = Kit.new("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.38),
-		Size = UDim2.fromScale(0.6, 0.09),
+		Size = UDim2.fromScale(0.2, 0.04),
 		BackgroundTransparency = 1,
-		Font = Enum.Font.BuilderSansExtraBold,
+		Font = Kit.Font,
 		Text = text,
 		TextScaled = true,
 		TextColor3 = color or Kit.Theme.Yellow,
-		TextStrokeColor3 = Color3.fromRGB(10, 30, 55),
-		TextStrokeTransparency = 0.2,
+		TextStrokeColor3 = Color3.fromRGB(15, 20, 30),
+		TextStrokeTransparency = 0,
 		ZIndex = 30,
 		Parent = gui,
 	})
-	l.Size = UDim2.fromScale(0.2, 0.04)
 	TweenService:Create(l, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.6, 0.09) }):Play()
 	task.delay(1.8, function()
 		TweenService:Create(l, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()

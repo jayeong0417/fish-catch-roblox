@@ -70,10 +70,10 @@ BUILDERS[2] = function(model, base, t, s)
 	cyl(model, base * CFrame.new(2.6 * s, 5 * s, -2.2 * s), 0.8 * s, 2.8 * s, t.Weight, t.Material, "X")
 end
 
--- 러닝머신
+-- 러닝머신 (위에 올라가서 달리도록 바닥은 밟을 수 있음)
 BUILDERS[3] = function(model, base, t, s)
-	newPart(model, { Size = Vector3.new(3.4, 1, 8) * s, CFrame = base * CFrame.new(0, 0.5 * s, 0), Color = t.Main, Material = t.Material })
-	newPart(model, { Size = Vector3.new(2.8, 0.15, 7.4) * s, CFrame = base * CFrame.new(0, 1.05 * s, 0), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Fabric })
+	newPart(model, { Size = Vector3.new(3.4, 1, 8) * s, CFrame = base * CFrame.new(0, 0.5 * s, 0), Color = t.Main, Material = t.Material, CanCollide = true })
+	newPart(model, { Name = "Belt", Size = Vector3.new(2.8, 0.15, 7.4) * s, CFrame = base * CFrame.new(0, 1.05 * s, 0), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Fabric, CanCollide = true })
 	for _, x in { -1.6, 1.6 } do
 		newPart(model, { Size = Vector3.new(0.4, 4.5, 0.4) * s, CFrame = base * CFrame.new(x * s, 2.75 * s, -3.6 * s), Color = t.Trim, Material = t.TrimMaterial })
 		newPart(model, { Size = Vector3.new(0.3, 0.3, 3) * s, CFrame = base * CFrame.new(x * s, 3.8 * s, -2.2 * s), Color = t.Trim, Material = t.TrimMaterial })
@@ -92,6 +92,31 @@ BUILDERS[4] = function(model, base, t, s)
 	for _, y in { 3.2, 7.2 } do
 		cyl(model, base * CFrame.new(1 * s, y * s, 0), 0.3 * s, 2.35 * s, t.Weight, t.TrimMaterial, "Y")
 	end
+end
+
+EquipmentModel.Tiers = TIERS
+
+-- 단계에 맞는 재질 정보와 크기
+function EquipmentModel.TierOf(level: number)
+	level = math.clamp(level, 1, 20)
+	return TIERS[math.ceil(level / 4)], 0.9 + level * 0.025
+end
+
+-- 운동할 때 서는 자리 (equipCenter: 운동기구 바닥 가운데, 기구는 +Z 쪽을 보고 있음)
+--   1 아령, 2 바벨: 기구 앞에 서서 기구를 봄 / 3 러닝머신: 벨트 위에서 화면(+Z) 쪽을 봄 / 4 샌드백: 샌드백 바로 앞
+function EquipmentModel.StandCFrame(level: number, equipCenter: Vector3): CFrame
+	level = math.clamp(level, 1, 20)
+	local kind = ((level - 1) % 4) + 1
+	local _, s = EquipmentModel.TierOf(level)
+	if kind == 3 then
+		local pos = equipCenter + Vector3.new(0, 1.6 * s + 3.2, -0.8 * s)
+		return CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1))
+	elseif kind == 4 then
+		local pos = equipCenter + Vector3.new(-1 * s, 3, 3.4 * s)
+		return CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1))
+	end
+	local pos = equipCenter + Vector3.new(0, 3, 6.5)
+	return CFrame.lookAt(pos, pos + Vector3.new(0, 0, -1))
 end
 
 -- level: 1~20, base: 바닥 가운데 CFrame (앞쪽이 -Z)

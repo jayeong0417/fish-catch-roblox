@@ -41,6 +41,19 @@ function GymService.Render(player: Player)
 	end
 end
 
+-- 클라이언트들이 이 값을 보고 운동 동작과 손에 드는 도구를 보여준다
+-- TrainKind: 1 아령, 2 바벨, 3 러닝머신, 4 샌드백 / TrainLevel: 운동기구 단계 (도구 디자인)
+local function setTrainAttributes(player: Player)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local data = S.DataService.Get(player)
+	local on = S.PlayerState.Get(player).Training and data ~= nil
+	character:SetAttribute("TrainKind", if on then ((data.GymLevel - 1) % 4) + 1 else nil)
+	character:SetAttribute("TrainLevel", if on then data.GymLevel else nil)
+end
+
 local function setTraining(player: Player, on: boolean)
 	local state = S.PlayerState.Get(player)
 	if state.Training == on then
@@ -65,15 +78,12 @@ local function setTraining(player: Player, on: boolean)
 		if state.Holding or state.Fishing then
 			return
 		end
-		-- 운동기구 앞에 서기
-		character:PivotTo(CFrame.lookAt(plot.EquipCenter + Vector3.new(0, 3, 6.5), plot.EquipCenter + Vector3.new(0, 3, 0)))
+		-- 운동기구 자리에 서기 (러닝머신은 벨트 위, 샌드백은 바로 앞)
+		local data = S.DataService.Get(player)
+		character:PivotTo(EquipmentModel.StandCFrame(if data then data.GymLevel else 1, plot.EquipCenter))
 	end
 	state.Training = on
-	if character then
-		-- 클라이언트들이 이 값을 보고 운동 동작을 보여준다 (1 아령, 2 벤치프레스, 3 러닝머신, 4 샌드백)
-		local data = S.DataService.Get(player)
-		character:SetAttribute("TrainKind", if on and data then ((data.GymLevel - 1) % 4) + 1 else nil)
-	end
+	setTrainAttributes(player)
 	S.PlayerState.UpdateWalkSpeed(player)
 	S.DataService.Dirty(player)
 end
@@ -123,7 +133,11 @@ local function upgrade(player: Player)
 	S.DataService.Notify(player, string.format("💪 %d단계 %s 으로 업그레이드! (경험치 +%s/초)", data.GymLevel, nextLevel.Name, Format.Number(nextLevel.Gain)), "success")
 	GymService.Render(player)
 	if S.PlayerState.Get(player).Training and player.Character then
-		player.Character:SetAttribute("TrainKind", ((data.GymLevel - 1) % 4) + 1)
+		local plot = S.MapService.GetPlot(player)
+		if plot then
+			player.Character:PivotTo(EquipmentModel.StandCFrame(data.GymLevel, plot.EquipCenter))
+		end
+		setTrainAttributes(player)
 	end
 	S.DataService.Dirty(player)
 end

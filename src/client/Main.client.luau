@@ -59,6 +59,7 @@ local PanelFolder = script.Parent:WaitForChild("Panels")
 panels.Shop = require(PanelFolder:WaitForChild("Shop"))(ctx)
 panels.Inventory = require(PanelFolder:WaitForChild("Inventory"))(ctx)
 panels.Pets = require(PanelFolder:WaitForChild("Pets"))(ctx)
+panels.Index = require(PanelFolder:WaitForChild("Index"))(ctx)
 
 local function toggle(panel, ...)
 	if panel.Frame.Visible then
@@ -125,26 +126,59 @@ Kit.autoScale(statusLabel)
 -------------------------------------------------------------------------------
 -- 왼쪽 버튼 (상점, 가방) / 오른쪽 버튼 (펫)
 -------------------------------------------------------------------------------
-local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0), Size = UDim2.fromOffset(128, 200), BackgroundTransparency = 1, Parent = gui })
-Kit.autoScale(leftCol)
-Kit.list(leftCol, 10)
-
-local function sideButton(parent, text, color, order, onClick)
-	return Kit.button(parent, text, color, onClick, { Size = UDim2.fromOffset(128, 50), LayoutOrder = order })
+-- 둥근 정사각형 아이콘 버튼 (약간 투명한 진한 회색 + 두꺼운 검정 테두리 + 그림)
+local function iconButton(parent, icon, caption, order, onClick)
+	local b = Kit.new("TextButton", {
+		Size = UDim2.fromOffset(78, 78),
+		BackgroundColor3 = Color3.fromRGB(45, 46, 52),
+		BackgroundTransparency = 0.2,
+		AutoButtonColor = true,
+		Text = "",
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Kit.new("UICorner", { CornerRadius = UDim.new(0, 18), Parent = b })
+	Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+	local iconLabel = Kit.new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 4),
+		Size = UDim2.new(1, 0, 0, 52),
+		Font = Enum.Font.BuilderSansBold,
+		TextScaled = true,
+		Text = icon,
+		Parent = b,
+	})
+	Kit.new("UITextSizeConstraint", { MaxTextSize = 44, Parent = iconLabel })
+	local cap = Kit.label(b, caption, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 18), TextStrokeTransparency = 0.3 })
+	cap:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 15
+	b.MouseEnter:Connect(function()
+		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(84, 84) }):Play()
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(78, 78) }):Play()
+	end)
+	b.Activated:Connect(onClick)
+	return b
 end
 
-sideButton(leftCol, "🛒 상점", T.Green, 1, function()
+local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0), Size = UDim2.fromOffset(84, 190), BackgroundTransparency = 1, Parent = gui })
+Kit.autoScale(leftCol)
+Kit.list(leftCol, 12).HorizontalAlignment = Enum.HorizontalAlignment.Center
+iconButton(leftCol, "🛒", "상점", 1, function()
 	toggle(panels.Shop)
 end)
-sideButton(leftCol, "🎒 가방", T.Blue, 2, function()
+iconButton(leftCol, "🎒", "가방", 2, function()
 	toggle(panels.Inventory)
 end)
 
-local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.42, 0), Size = UDim2.fromOffset(128, 120), BackgroundTransparency = 1, Parent = gui })
+local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.42, 0), Size = UDim2.fromOffset(84, 190), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(rightCol)
-Kit.list(rightCol, 10)
-sideButton(rightCol, "🐠 펫", T.Orange, 1, function()
+Kit.list(rightCol, 12).HorizontalAlignment = Enum.HorizontalAlignment.Center
+iconButton(rightCol, "🐟", "펫", 1, function()
 	toggle(panels.Pets)
+end)
+iconButton(rightCol, "📖", "도감", 2, function()
+	toggle(panels.Index)
 end)
 
 -------------------------------------------------------------------------------

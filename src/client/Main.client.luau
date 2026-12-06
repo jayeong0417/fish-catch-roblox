@@ -19,10 +19,12 @@ require(script.Parent:WaitForChild("WorkoutAnimator")).Start()
 require(script.Parent:WaitForChild("Ambient")).Start()
 local FishingFx = require(script.Parent:WaitForChild("FishingFx"))
 local Minigame = require(script.Parent:WaitForChild("Minigame"))
+local UpgradePadModule = require(script.Parent:WaitForChild("UpgradePad"))
 local T = Kit.Theme
 
 local player = Players.LocalPlayer
 local Data = nil
+local UpgradePad
 
 local gui = Kit.new("ScreenGui", {
 	Name = "GameUI",
@@ -67,56 +69,68 @@ local function toggle(panel, ...)
 end
 
 -------------------------------------------------------------------------------
--- 위쪽 정보 (돈, 수입, 힘)
+-- 왼쪽 아래 정보: 레벨, 💪 힘, 💵 돈
 -------------------------------------------------------------------------------
-local top = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(620, 48), BackgroundTransparency = 1, Parent = gui })
-Kit.autoScale(top)
-Kit.list(top, 8, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
+local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local statsFrame = Kit.new("Frame", {
+	AnchorPoint = Vector2.new(0, 1),
+	-- 모바일은 왼쪽 아래 조이스틱을 가리지 않게 조금 위로
+	Position = UDim2.new(0, 14, 1, if isTouchOnly then -190 else -14),
+	Size = UDim2.fromOffset(250, 128),
+	BackgroundColor3 = T.Bg,
+	BackgroundTransparency = Kit.BgTransparency,
+	Parent = gui,
+})
+Kit.corner(statsFrame, 18)
+Kit.stroke(statsFrame)
+Kit.autoScale(statsFrame)
+Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = statsFrame })
+Kit.list(statsFrame, 6)
 
-local function stat(color, order, width)
-	local f = Kit.new("Frame", { BackgroundColor3 = T.Bg, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(width or 190, 44), LayoutOrder = order, Parent = top })
-	Kit.corner(f, 12)
-	Kit.stroke(f, color, 2)
-	return Kit.label(f, "", { Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), TextColor3 = color })
-end
-local cashLabel = stat(T.Yellow, 1, 200)
-local incomeLabel = stat(T.Green, 2, 170)
-local strengthLabel = stat(T.Orange, 3, 220)
+local levelRow = Kit.new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = statsFrame })
+local levelLabel = Kit.label(levelRow, "", { Size = UDim2.new(0, 70, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow })
+local xpBg = Kit.new("Frame", { Position = UDim2.new(0, 74, 0.5, -8), Size = UDim2.new(1, -74, 0, 16), BackgroundColor3 = Color3.fromRGB(8, 25, 45), BackgroundTransparency = 0.3, Parent = levelRow })
+Kit.corner(xpBg, 8)
+local xpFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Purple, Parent = xpBg })
+Kit.corner(xpFill, 8)
+local xpText = Kit.label(xpBg, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3, TextStrokeTransparency = 0.4 })
+xpText:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
 
--- 레벨 + 경험치 바
-local levelFrame = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(360, 26), BackgroundColor3 = T.Bg, BackgroundTransparency = 0.15, Parent = gui })
-Kit.corner(levelFrame, 10)
-Kit.stroke(levelFrame, T.Purple, 2)
-Kit.autoScale(levelFrame)
-local xpFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Purple, Parent = levelFrame })
-Kit.corner(xpFill, 10)
-local levelLabel = Kit.label(levelFrame, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+local strengthLabel = Kit.label(statsFrame, "💪: 0", { Size = UDim2.new(1, 0, 0, 34), TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2 })
+strengthLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
+local cashRow = Kit.new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 3, Parent = statsFrame })
+local cashLabel = Kit.label(cashRow, "💵: 0", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 255, 170) })
+cashLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
+local incomeLabel = Kit.label(cashRow, "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 2), Size = UDim2.new(0.45, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = T.Sub })
+incomeLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 16
 
 -- 낚시 상태 (미끼가 내려가는 중... 등)
 local statusLabel = Kit.new("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 100),
-	Size = UDim2.fromOffset(560, 40),
-	BackgroundColor3 = T.Blue,
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.fromOffset(480, 38),
+	BackgroundColor3 = T.Bg,
+	BackgroundTransparency = Kit.BgTransparency,
 	Font = Kit.Font,
 	TextScaled = true,
 	TextColor3 = T.Text,
 	Visible = false,
 	Parent = gui,
 })
-Kit.corner(statusLabel, 12)
-Kit.stroke(statusLabel, Color3.new(0, 0, 0), 2)
+Kit.corner(statusLabel, 19)
+Kit.stroke(statusLabel)
+Kit.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = statusLabel })
 Kit.autoScale(statusLabel)
 
 -------------------------------------------------------------------------------
--- 왼쪽 버튼 (상점, 가방, 운동)
+-- 왼쪽 버튼 (상점, 가방) / 오른쪽 버튼 (펫)
 -------------------------------------------------------------------------------
-local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(150, 300), BackgroundTransparency = 1, Parent = gui })
+local leftCol = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0), Size = UDim2.fromOffset(128, 200), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(leftCol)
-Kit.list(leftCol, 8)
+Kit.list(leftCol, 10)
 
 local function sideButton(parent, text, color, order, onClick)
-	return Kit.button(parent, text, color, onClick, { Size = UDim2.fromOffset(150, 56), LayoutOrder = order })
+	return Kit.button(parent, text, color, onClick, { Size = UDim2.fromOffset(128, 50), LayoutOrder = order })
 end
 
 sideButton(leftCol, "🛒 상점", T.Green, 1, function()
@@ -125,24 +139,26 @@ end)
 sideButton(leftCol, "🎒 가방", T.Blue, 2, function()
 	toggle(panels.Inventory)
 end)
-local trainButton = sideButton(leftCol, "💪 운동하기", T.Orange, 3, function()
-	Remotes.Get("ToggleTrain"):FireServer()
-end)
 
--------------------------------------------------------------------------------
--- 오른쪽 버튼 (펫)
--------------------------------------------------------------------------------
-local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(150, 200), BackgroundTransparency = 1, Parent = gui })
+local rightCol = Kit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.42, 0), Size = UDim2.fromOffset(128, 120), BackgroundTransparency = 1, Parent = gui })
 Kit.autoScale(rightCol)
-Kit.list(rightCol, 8)
-sideButton(rightCol, "🐠 펫", T.Yellow, 1, function()
+Kit.list(rightCol, 10)
+sideButton(rightCol, "🐠 펫", T.Orange, 1, function()
 	toggle(panels.Pets)
-end).TextColor3 = Color3.new(0.1, 0.1, 0.1)
+end)
 
 -------------------------------------------------------------------------------
 -- 낚시 연출 + 미니게임
 -------------------------------------------------------------------------------
 local minigame = Minigame.new(gui, Kit)
+UpgradePad = UpgradePadModule.new(gui, Kit)
+
+-- 운동 중에 점프하면 운동을 멈춘다
+UserInputService.JumpRequest:Connect(function()
+	if Data and Data.Computed.Training then
+		Remotes.Get("StopTrain"):FireServer()
+	end
+end)
 FishingFx.Start({
 	Minigame = minigame,
 	SetStatus = function(text)
@@ -161,8 +177,8 @@ local bottom = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = 
 Kit.autoScale(bottom)
 
 local holdingBar = Kit.new("Frame", { Position = UDim2.fromOffset(0, -54), Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = T.Yellow, Visible = false, Parent = bottom })
-Kit.corner(holdingBar, 12)
-Kit.stroke(holdingBar, Color3.new(0, 0, 0), 2)
+Kit.corner(holdingBar, 16)
+Kit.stroke(holdingBar)
 local holdingText = Kit.label(holdingBar, "", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -120, 1, 0), TextColor3 = Color3.new(0.1, 0.1, 0.1), TextXAlignment = Enum.TextXAlignment.Left })
 Kit.button(holdingBar, "취소", T.Red, function()
 	Remotes.Get("CancelHold"):FireServer()
@@ -170,11 +186,12 @@ end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 
 local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 110), BackgroundTransparency = 1, Visible = false, Parent = bottom })
 local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 24), TextStrokeTransparency = 0.3 })
-local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Bg, Parent = gaugeFrame })
-Kit.corner(gaugeBg, 10)
-Kit.stroke(gaugeBg, Color3.new(0, 0, 0), 3)
+local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Bg, BackgroundTransparency = Kit.BgTransparency, Parent = gaugeFrame })
+Kit.corner(gaugeBg, 17)
+Kit.stroke(gaugeBg)
 local gaugeFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Green, Parent = gaugeBg })
-Kit.corner(gaugeFill, 10)
+Kit.corner(gaugeFill, 17)
+Kit.gradient(gaugeFill)
 local gaugeText = Kit.label(gaugeBg, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
 local gaugeHint = Kit.label(gaugeFrame, "👆 화면 아무 곳이나 클릭하면 미끼를 던져요!", { Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 0, 0, 30), TextColor3 = T.Yellow, TextStrokeTransparency = 0.2 })
 
@@ -274,6 +291,7 @@ end)
 -- 데이터 받기
 -------------------------------------------------------------------------------
 local lastSignature = ""
+local trainingShown = false
 
 local function signature(data)
 	return HttpService:JSONEncode({
@@ -308,23 +326,26 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 	local previous = Data
 	Data = data
 	local c = data.Computed
-	cashLabel.Text = "💰 " .. Format.Number(data.Cash)
-	incomeLabel.Text = "+" .. Format.Number(c.IncomePerSecond) .. "/초"
-	strengthLabel.Text = "💪 힘 " .. Format.Number(data.Strength)
+	strengthLabel.Text = "💪: " .. Format.Number(data.Strength)
+	cashLabel.Text = "💵: " .. Format.Number(data.Cash)
+	incomeLabel.Text = if c.IncomePerSecond > 0 then "+" .. Format.Number(c.IncomePerSecond) .. "/초" else ""
 	local xpRatio = math.clamp(data.Xp / math.max(1, c.XpNeeded), 0, 1)
 	TweenService:Create(xpFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(xpRatio, 1) }):Play()
-	levelLabel.Text = string.format("⭐ Lv.%d   경험치 %s / %s   (레벨 업 시 힘 +%s)", data.Level, Format.Number(data.Xp), Format.Number(c.XpNeeded), Format.Number(c.LevelStrength))
+	levelLabel.Text = "⭐ Lv." .. data.Level
+	xpText.Text = Format.Number(data.Xp) .. " / " .. Format.Number(c.XpNeeded)
 
 	if c.Training then
-		trainButton.Text = "⏸ 운동 멈추기"
-		trainButton.BackgroundColor3 = T.Red
+		statusLabel.Text = "💪 운동 중! (점프하면 멈춰요)"
+		statusLabel.Visible = true
+		trainingShown = true
 		if previous and (data.Xp ~= previous.Xp or data.Level ~= previous.Level) then
 			floatText("+" .. Format.Number(c.TrainGain) .. " 경험치", T.Purple)
 		end
-	else
-		trainButton.Text = "💪 운동하기"
-		trainButton.BackgroundColor3 = T.Orange
+	elseif trainingShown then
+		trainingShown = false
+		statusLabel.Visible = false
 	end
+	UpgradePad.Refresh(data)
 
 	local bait = Baits.Get(data.EquippedBait) or Baits.Get(Baits.Default)
 	local luckText = if c.LuckMult > 1 then string.format(" · 🍀x%.1f", c.LuckMult) else ""

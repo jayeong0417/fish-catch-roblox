@@ -5,10 +5,12 @@
 -- 깊이마다 바이옴(벽 색, 장식)이 바뀐다. 좌표는 src/shared/Layout.luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Biomes = require(Shared.Biomes)
 local Layout = require(Shared.Layout)
+local Gym = require(Shared.Gym)
 local Lego = require(Shared.Lego)
 
 local MapService = {}
@@ -106,33 +108,122 @@ local function buildSeabed()
 	part({ Name = "Sand", Size = Vector3.new(E - (hc.X + o), 4, o * 2), Position = Vector3.new((hc.X + o + E) / 2, -3, hc.Z), Color = SAND, Parent = sea })
 
 	local rng = Random.new(7)
-	local coralColors = { Color3.fromRGB(255, 110, 140), Color3.fromRGB(255, 170, 60), Color3.fromRGB(170, 90, 230), Color3.fromRGB(80, 200, 220) }
-	for i = 1, 34 do
+	local coralColors = {
+		Color3.fromRGB(255, 110, 140), Color3.fromRGB(255, 170, 60), Color3.fromRGB(170, 90, 230),
+		Color3.fromRGB(80, 200, 220), Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 90, 90),
+	}
+	local function pick(list)
+		return list[rng:NextInteger(1, #list)]
+	end
+	local function randomSpot(minR, maxR)
 		local angle = rng:NextNumber(0, math.pi * 2)
-		local radius = rng:NextNumber(Layout.DomeRadius + 12, 330)
-		local base = Vector3.new(math.cos(angle) * radius, -1, math.sin(angle) * radius)
-		local kind = i % 3
-		if kind == 0 then
-			-- 해초: 초록 블록을 위로 쌓기
-			local height = rng:NextInteger(5, 11)
-			for h = 0, height - 1 do
-				local sway = math.sin(h * 0.7 + i) * 0.8
-				part({ Name = "Kelp", Size = Vector3.new(1.2, 3, 1.2), Position = base + Vector3.new(sway, 1.5 + h * 3, 0), Color = if h % 2 == 0 then Color3.fromRGB(40, 150, 60) else Color3.fromRGB(70, 180, 70), CanCollide = false, Parent = sea })
-			end
-		elseif kind == 1 then
-			-- 산호: 가지처럼 블록 쌓기
-			local color = coralColors[rng:NextInteger(1, #coralColors)]
-			part({ Name = "Coral", Size = Vector3.new(3, 4, 3), Position = base + Vector3.new(0, 2, 0), Color = color, Parent = sea })
-			for _ = 1, 3 do
-				local dir = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit
-				local h = rng:NextNumber(4, 8)
-				part({ Name = "Coral", Size = Vector3.new(1.4, h, 1.4), Position = base + dir * 2 + Vector3.new(0, 4 + h / 2, 0), Color = color, CanCollide = false, Parent = sea })
-			end
-		else
-			-- 바위
-			local size = rng:NextNumber(4, 10)
-			part({ Name = "Rock", Size = Vector3.new(size, size * 0.6, size * 0.8), Position = base + Vector3.new(0, size * 0.3, 0), Color = Color3.fromRGB(110, 115, 120), Orientation = Vector3.new(0, rng:NextNumber(0, 90), 0), Parent = sea })
+		local radius = rng:NextNumber(minR, maxR)
+		return Vector3.new(math.cos(angle) * radius, -1, math.sin(angle) * radius)
+	end
+
+	-- 해초: 초록 블록을 위로 쌓기 (살짝 휘게)
+	local function kelp(base, height)
+		local green = if rng:NextNumber() < 0.5 then Color3.fromRGB(40, 150, 60) else Color3.fromRGB(70, 175, 70)
+		for h = 0, height - 1 do
+			local sway = math.sin(h * 0.6 + base.X) * 0.9
+			part({ Name = "Kelp", Size = Vector3.new(1.2, 3, 1.2), Position = base + Vector3.new(sway, 1.5 + h * 3, 0), Color = if h % 2 == 0 then green else green:Lerp(Color3.new(1, 1, 1), 0.15), CanCollide = false, CanQuery = false, Parent = sea })
 		end
+	end
+	-- 가지 산호
+	local function branchCoral(base, color, size)
+		part({ Name = "Coral", Size = Vector3.new(3, 3, 3) * size, Position = base + Vector3.new(0, 1.5 * size, 0), Color = color, CanQuery = false, Parent = sea })
+		for _ = 1, rng:NextInteger(3, 5) do
+			local dir = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit
+			local h = rng:NextNumber(4, 9) * size
+			local tip = base + dir * 2 * size + Vector3.new(0, 3 * size + h / 2, 0)
+			part({ Name = "Coral", Size = Vector3.new(1.4, h, 1.4) * Vector3.new(size, 1, size), Position = tip, Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+			part({ Name = "CoralTip", Size = Vector3.new(2, 1, 2) * size, Position = tip + Vector3.new(0, h / 2, 0), Color = color:Lerp(Color3.new(1, 1, 1), 0.3), CanCollide = false, CanQuery = false, Parent = sea })
+		end
+	end
+	-- 둥근 뇌산호
+	local function ballCoral(base, color, size)
+		part({ Name = "BrainCoral", Shape = Enum.PartType.Ball, Size = Vector3.one * 5 * size, Position = base + Vector3.new(0, 2 * size, 0), Color = color, CanQuery = false, Parent = sea })
+	end
+	-- 부채 산호
+	local function fanCoral(base, color, size)
+		local yaw = rng:NextNumber(0, math.pi)
+		for i = 0, 2 do
+			part({ Name = "FanCoral", Size = Vector3.new(5 - i * 1.2, 1.6, 0.4) * size, CFrame = CFrame.new(base + Vector3.new(0, (1 + i * 1.6) * size, 0)) * CFrame.Angles(0, yaw, 0), Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+		end
+	end
+	-- 관 산호 (높이가 다른 기둥 몇 개)
+	local function tubeCoral(base, color, size)
+		for _ = 1, 4 do
+			local h = rng:NextNumber(2, 6) * size
+			part({ Name = "TubeCoral", Size = Vector3.new(1.2, h, 1.2) * Vector3.new(size, 1, size), Position = base + Vector3.new(rng:NextNumber(-2, 2), h / 2, rng:NextNumber(-2, 2)), Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+		end
+	end
+	local coralKinds = { branchCoral, ballCoral, fanCoral, tubeCoral }
+
+	-- 산호초 무리 (여러 산호 + 해초가 한곳에 모여 있음)
+	local function reef(center, count)
+		for _ = 1, count do
+			local offset = Vector3.new(rng:NextNumber(-12, 12), 0, rng:NextNumber(-12, 12))
+			if rng:NextNumber() < 0.25 then
+				kelp(center + offset, rng:NextInteger(4, 9))
+			else
+				pick(coralKinds)(center + offset, pick(coralColors), rng:NextNumber(0.7, 1.4))
+			end
+		end
+	end
+
+	-- 공기방울 바로 바깥: 빙 둘러 산호초 (기지 안에서 잘 보이게)
+	for i = 0, 15 do
+		local angle = i / 16 * math.pi * 2 + rng:NextNumber(-0.1, 0.1)
+		local radius = Layout.DomeRadius + rng:NextNumber(14, 28)
+		reef(Vector3.new(math.cos(angle) * radius, -1, math.sin(angle) * radius), rng:NextInteger(5, 8))
+	end
+	-- 더 먼 곳 산호초
+	for _ = 1, 22 do
+		reef(randomSpot(Layout.DomeRadius + 50, 330), rng:NextInteger(4, 8))
+	end
+	-- 해초 숲
+	for _ = 1, 12 do
+		local center = randomSpot(Layout.DomeRadius + 30, 320)
+		for _ = 1, rng:NextInteger(5, 9) do
+			kelp(center + Vector3.new(rng:NextNumber(-10, 10), 0, rng:NextNumber(-10, 10)), rng:NextInteger(6, 14))
+		end
+	end
+	-- 바위
+	for _ = 1, 30 do
+		local base = randomSpot(Layout.DomeRadius + 15, 340)
+		local size = rng:NextNumber(4, 14)
+		part({ Name = "Rock", Size = Vector3.new(size, size * 0.6, size * 0.8), Position = base + Vector3.new(0, size * 0.3, 0), Color = pick({ Color3.fromRGB(110, 115, 120), Color3.fromRGB(95, 100, 110), Color3.fromRGB(130, 125, 115) }), Orientation = Vector3.new(0, rng:NextNumber(0, 90), 0), CanQuery = false, Parent = sea })
+	end
+	-- 큰 바위 아치
+	for i = 1, 3 do
+		local angle = i * 2.1
+		local base = Vector3.new(math.cos(angle) * 260, -1, math.sin(angle) * 260)
+		local cf = CFrame.new(base) * CFrame.Angles(0, angle, 0)
+		local stone = Color3.fromRGB(105, 110, 120)
+		part({ Name = "Arch", Size = Vector3.new(8, 30, 8), CFrame = cf * CFrame.new(-14, 15, 0), Color = stone, CanQuery = false, Parent = sea })
+		part({ Name = "Arch", Size = Vector3.new(8, 30, 8), CFrame = cf * CFrame.new(14, 15, 0), Color = stone, CanQuery = false, Parent = sea })
+		part({ Name = "Arch", Size = Vector3.new(38, 7, 9), CFrame = cf * CFrame.new(0, 32, 0), Color = stone, CanQuery = false, Parent = sea })
+		branchCoral(base + cf.RightVector * 14 + Vector3.new(0, 35.5, 0), pick(coralColors), 0.8)
+	end
+	-- 불가사리와 조개 (모래 위 작은 장식)
+	for _ = 1, 40 do
+		local base = randomSpot(Layout.DomeRadius + 6, 260)
+		if rng:NextNumber() < 0.6 then
+			local color = pick({ Color3.fromRGB(255, 120, 60), Color3.fromRGB(255, 80, 120), Color3.fromRGB(255, 200, 70) })
+			local yaw = rng:NextNumber(0, math.pi)
+			part({ Name = "Starfish", Size = Vector3.new(3, 0.4, 0.8), CFrame = CFrame.new(base + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, yaw, 0), Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+			part({ Name = "Starfish", Size = Vector3.new(3, 0.4, 0.8), CFrame = CFrame.new(base + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, yaw + math.rad(72), 0), Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+			part({ Name = "Starfish", Size = Vector3.new(3, 0.4, 0.8), CFrame = CFrame.new(base + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, yaw + math.rad(144), 0), Color = color, CanCollide = false, CanQuery = false, Parent = sea })
+		else
+			part({ Name = "Shell", Size = Vector3.new(1.6, 0.8, 1.4), Position = base + Vector3.new(0, 0.4, 0), Color = Color3.fromRGB(250, 235, 220), CanCollide = false, CanQuery = false, Parent = sea })
+		end
+	end
+	-- 모래 언덕
+	for _ = 1, 14 do
+		local base = randomSpot(Layout.DomeRadius + 40, 380)
+		local w = rng:NextNumber(20, 50)
+		part({ Name = "Dune", Size = Vector3.new(w, rng:NextNumber(2, 5), w * 0.6), Position = base, Orientation = Vector3.new(0, rng:NextNumber(0, 180), 0), Color = SAND:Lerp(Color3.fromRGB(200, 180, 130), rng:NextNumber(0, 0.5)), CanQuery = false, Parent = sea })
 	end
 end
 
@@ -379,32 +470,35 @@ local function buildTank(hub, i)
 	local plaque = sign(model, "빈 수족관", CFrame.new(x - half / 2 - 1, 3.6, z + half + 1.2), 7, Color3.fromRGB(99, 95, 98))
 	part({ Name = "PlaquePost", Size = Vector3.new(0.5, 2.6, 0.5), Position = Vector3.new(x - half / 2 - 1, 1.3, z + half + 1.2), Color = Color3.fromRGB(99, 95, 98), CanCollide = false, Parent = model })
 
-	-- 개인 운동기구 자리 (앞 왼쪽) + 업그레이드 표지판·버튼 (앞 오른쪽)
+	-- 개인 운동기구 (앞 왼쪽): 둘레 원 안에 들어가면 자동으로 운동
 	local equipCenter = Vector3.new(x - 6, 0, z + half + 9)
 	local equipFolder = Instance.new("Folder")
 	equipFolder.Name = "Equipment"
 	equipFolder.Parent = model
-	local trainPart = part({ Name = "TrainSpot", Size = Vector3.new(6, 4, 6), Position = equipCenter + Vector3.new(0, 2, 0), Transparency = 1, CanCollide = false, Parent = model })
-	local trainPrompt = prompt(trainPart, "TrainPrompt", "운동하기", "운동기구")
-	trainPrompt.MaxActivationDistance = 12
-	local upgradeSign = sign(model, "", CFrame.new(x + 7, 6, equipCenter.Z), 10, Color3.fromRGB(27, 42, 53))
-	upgradeSign.Size = Vector3.new(10, 6, 0.6)
-	for _, gui in upgradeSign:GetChildren() do
-		if gui:IsA("SurfaceGui") then
-			gui.CanvasSize = Vector2.new(400, 240)
-		end
-	end
-	for _, px in { x + 3, x + 11 } do
-		part({ Name = "SignLeg", Size = Vector3.new(0.6, 3, 0.6), Position = Vector3.new(px, 1.5, equipCenter.Z), Color = Color3.fromRGB(99, 95, 98), Parent = model })
-	end
-	local upgradeButton = part({ Name = "UpgradeButton", Size = Vector3.new(6, 1.4, 2.4), Position = Vector3.new(x + 7, 0.7, equipCenter.Z + 2.6), Color = Color3.fromRGB(75, 151, 75), Parent = model })
-	for _, face in { Enum.NormalId.Top, Enum.NormalId.Back } do
-		local gui = textGui(upgradeButton, face, Vector2.new(300, 90), "업그레이드")
-		gui.Text.TextStrokeTransparency = 0.3
-	end
-	local upgradeClick = Instance.new("ClickDetector")
-	upgradeClick.MaxActivationDistance = 30
-	upgradeClick.Parent = upgradeButton
+	local zoneDisc = part({ Name = "TrainZone", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, Gym.ZoneRadius * 2, Gym.ZoneRadius * 2), CFrame = CFrame.new(equipCenter + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 150, 60), Material = Enum.Material.SmoothPlastic, Transparency = 0.55, CanCollide = false, CanQuery = false, CastShadow = false, Parent = model })
+	zoneDisc:SetAttribute("NoLego", true)
+	-- 운동기구 위 작은 글씨 (경험치 몇씩 주는지)
+	local infoAnchor = part({ Name = "EquipInfo", Size = Vector3.new(1, 1, 1), Position = equipCenter + Vector3.new(0, 9, 0), Transparency = 1, CanCollide = false, CanQuery = false, Parent = model })
+	local infoGui = Instance.new("BillboardGui")
+	infoGui.Size = UDim2.fromOffset(130, 26)
+	infoGui.MaxDistance = 70
+	infoGui.Parent = infoAnchor
+	local infoLabel = Instance.new("TextLabel")
+	infoLabel.Size = UDim2.fromScale(1, 1)
+	infoLabel.BackgroundTransparency = 1
+	infoLabel.Font = Enum.Font.BuilderSansBold
+	infoLabel.TextScaled = true
+	infoLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+	infoLabel.TextStrokeTransparency = 0.4
+	infoLabel.Text = ""
+	infoLabel.Parent = infoGui
+
+	-- 동그란 업그레이드 발판 (앞 오른쪽): 주인이 밟으면 화면에 업그레이드 창
+	local padPos = Vector3.new(x + 8, 0, equipCenter.Z)
+	local pad = part({ Name = "UpgradePad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 7, 7), CFrame = CFrame.new(padPos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(75, 190, 110), CanCollide = false, Parent = model })
+	part({ Name = "UpgradePadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 8, 8), CFrame = CFrame.new(padPos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(240, 245, 250), CanCollide = false, Parent = model })
+	textGui(pad, Enum.NormalId.Right, Vector2.new(200, 200), "⬆️\n업그레이드")
+	CollectionService:AddTag(pad, "UpgradePad")
 
 	local fishFolder = Instance.new("Folder")
 	fishFolder.Name = "Fish"
@@ -419,9 +513,8 @@ local function buildTank(hub, i)
 		EquipFolder = equipFolder,
 		EquipBase = CFrame.new(equipCenter) * CFrame.Angles(0, math.rad(180), 0),
 		EquipCenter = equipCenter,
-		TrainPrompt = trainPrompt,
-		UpgradeSign = upgradeSign,
-		UpgradeClick = upgradeClick,
+		EquipInfo = infoLabel,
+		UpgradePad = pad,
 		FishFolder = fishFolder,
 		Center = Vector3.new(x, 1.6, z),
 		Size = size,
@@ -485,12 +578,12 @@ local function setupLighting()
 		end
 	end
 	local atmosphere = Instance.new("Atmosphere")
-	atmosphere.Density = 0.42
-	atmosphere.Offset = 0.15
+	atmosphere.Density = 0.32
+	atmosphere.Offset = 0.1
 	atmosphere.Color = Color3.fromRGB(80, 175, 225)
 	atmosphere.Decay = Color3.fromRGB(20, 70, 130)
 	atmosphere.Glare = 0
-	atmosphere.Haze = 2
+	atmosphere.Haze = 1.2
 	atmosphere.Parent = Lighting
 	local sky = Instance.new("Sky")
 	sky.CelestialBodiesShown = false
@@ -559,6 +652,7 @@ function MapService.Start()
 			if not plot.Owner then
 				plot.Owner = player
 				plot.Water:SetAttribute("OwnerUserId", player.UserId)
+				plot.UpgradePad:SetAttribute("OwnerUserId", player.UserId)
 				MapService.SetPlotOwner(plot, player)
 				break
 			end
@@ -575,6 +669,7 @@ function MapService.Start()
 		if plot then
 			plot.Owner = nil
 			plot.Water:SetAttribute("OwnerUserId", nil)
+			plot.UpgradePad:SetAttribute("OwnerUserId", nil)
 			plot.FishFolder:ClearAllChildren()
 			MapService.SetPlotOwner(plot, nil)
 			if S.GymService then

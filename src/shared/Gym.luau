@@ -30,7 +30,8 @@ Gym.Levels = {
 
 Gym.MaxLevel = #Gym.Levels
 Gym.TrainInterval = 1 -- 초
-Gym.UseDistance = 22 -- 내 운동기구에서 이 거리 안에 있어야 운동 가능
+Gym.ZoneRadius = 9 -- 운동기구 둘레 원 (이 안에 들어가면 자동으로 운동 시작)
+Gym.UseDistance = Gym.ZoneRadius + 2
 
 -- 레벨 L 에서 다음 레벨까지 필요한 경험치
 function Gym.XpNeeded(level: number): number

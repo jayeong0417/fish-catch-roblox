@@ -14,7 +14,7 @@ local EVENTS = {
 	"Bite", -- S->All 물고기가 물었다 (던진 사람은 미니게임 시작)
 	"ReelResult", -- C->S 미니게임 결과
 	"FishResult", -- S->All 낚기 성공/실패 연출
-	"ToggleTrain", -- C->S 운동하기 켜기/끄기
+	"StopTrain", -- C->S 점프해서 운동 멈추기
 	"BuyBait", -- C->S 미끼 구매
 	"EquipBait", -- C->S 미끼 장착
 	"UpgradeGym", -- C->S 운동기구 업그레이드

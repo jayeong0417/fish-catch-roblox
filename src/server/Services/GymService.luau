@@ -1,7 +1,8 @@
 --!nocheck
 -- 개인 운동기구 (각 수족관 앞에 하나씩, 주인만 사용 가능).
--- 운동하기를 켜면 1초마다 경험치가 오르고, 경험치를 다 채우면 레벨 업 -> 힘이 오른다.
--- 운동기구 옆 표지판의 업그레이드 버튼으로 운동기구를 업그레이드 (20단계, 단계마다 모양이 바뀜).
+-- 운동기구 둘레 원 안에 들어가면 자동으로 운동 시작, 점프하면 멈춘다 (다시 하려면 원 밖으로 나갔다 들어오기).
+-- 운동하면 1초마다 경험치가 오르고, 경험치를 다 채우면 레벨 업 -> 힘이 오른다.
+-- 운동기구 옆 동그란 발판을 밟으면 나오는 업그레이드 버튼으로 업그레이드 (20단계, 단계마다 모양이 바뀜).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14,19 +15,14 @@ local EquipmentModel = require(Shared.EquipmentModel)
 local GymService = {}
 local S
 
-local function updateSign(plot, data)
-	local level = if data then data.GymLevel else 1
-	local current = Gym.Levels[level]
-	local nextLevel = Gym.Levels[level + 1]
-	local text
-	if not plot.Owner then
-		text = "💪 운동기구\n주인 없음"
-	elseif nextLevel then
-		text = string.format("💪 %d단계 %s\n경험치 +%s/초\n다음: %s\n💰 %s", level, current.Name, Format.Number(current.Gain), nextLevel.Name, Format.Number(nextLevel.Cost))
-	else
-		text = string.format("💪 %d단계 %s\n경험치 +%s/초\n🏆 최고 단계!", level, current.Name, Format.Number(current.Gain))
+-- 운동기구 위 작은 글씨
+local function updateInfo(plot, data)
+	if not plot.Owner or not data then
+		plot.EquipInfo.Text = ""
+		return
 	end
-	S.MapService.SetSignText(plot.UpgradeSign, text)
+	local current = Gym.Levels[data.GymLevel]
+	plot.EquipInfo.Text = "💪 +" .. Format.Number(current.Gain * S.PlayerState.StrengthMult(plot.Owner)) .. " 경험치/초"
 end
 
 -- 수족관 앞 운동기구 모델 다시 만들기
@@ -35,7 +31,7 @@ function GymService.RenderPlot(plot)
 	plot.EquipFolder:ClearAllChildren()
 	local model = EquipmentModel.Build(if data then data.GymLevel else 1, plot.EquipBase, data == nil)
 	model.Parent = plot.EquipFolder
-	updateSign(plot, data)
+	updateInfo(plot, data)
 end
 
 function GymService.Render(player: Player)
@@ -66,8 +62,11 @@ local function setTraining(player: Player, on: boolean)
 			S.DataService.Notify(player, "내 수족관 앞 운동기구에 가서 운동할 수 있어요!", "error")
 			return
 		end
+		if state.Holding or state.Fishing then
+			return
+		end
 		-- 운동기구 앞에 서기
-		character:PivotTo(CFrame.lookAt(plot.EquipCenter + Vector3.new(0, 3, 7), plot.EquipCenter + Vector3.new(0, 3, 0)))
+		character:PivotTo(CFrame.lookAt(plot.EquipCenter + Vector3.new(0, 3, 6.5), plot.EquipCenter + Vector3.new(0, 3, 0)))
 	end
 	state.Training = on
 	if character then
@@ -136,29 +135,39 @@ end
 function GymService.Start()
 	for _, plot in S.MapService.GetPlots() do
 		GymService.RenderPlot(plot)
-		plot.TrainPrompt.Triggered:Connect(function(player)
-			if plot.Owner ~= player then
-				S.DataService.Notify(player, "다른 사람의 운동기구예요! 내 수족관 앞 운동기구를 써 주세요.", "error")
-				return
-			end
-			setTraining(player, not S.PlayerState.Get(player).Training)
-		end)
-		plot.UpgradeClick.MouseClick:Connect(function(player)
-			if plot.Owner ~= player then
-				S.DataService.Notify(player, "다른 사람의 운동기구예요!", "error")
-				return
-			end
-			upgrade(player)
-		end)
 	end
 
-	Remotes.Get("ToggleTrain").OnServerEvent:Connect(function(player)
-		if not S.DataService.Get(player) or not S.PlayerState.Cooldown(player, "ToggleTrain", 0.3) then
-			return
+	Remotes.Get("StopTrain").OnServerEvent:Connect(function(player)
+		if S.PlayerState.Get(player).Training then
+			setTraining(player, false)
 		end
-		setTraining(player, not S.PlayerState.Get(player).Training)
 	end)
 	Remotes.Get("UpgradeGym").OnServerEvent:Connect(upgrade)
+
+	-- 운동기구 둘레 원에 들어가면 자동으로 운동 시작
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			for _, plot in S.MapService.GetPlots() do
+				local player = plot.Owner
+				local character = player and player.Character
+				local hrp = character and character:FindFirstChild("HumanoidRootPart")
+				if hrp and S.DataService.Get(player) then
+					local state = S.PlayerState.Get(player)
+					local flat = Vector3.new(hrp.Position.X - plot.EquipCenter.X, 0, hrp.Position.Z - plot.EquipCenter.Z)
+					local inside = flat.Magnitude <= Gym.ZoneRadius and hrp.Position.Y < 15
+					if inside and not state.InGymZone then
+						state.InGymZone = true
+						if not state.Training then
+							setTraining(player, true)
+						end
+					elseif not inside and state.InGymZone and not state.Training then
+						state.InGymZone = false
+					end
+				end
+			end
+		end
+	end)
 
 	while true do
 		task.wait(Gym.TrainInterval)

@@ -5,21 +5,23 @@ local TweenService = game:GetService("TweenService")
 
 local Kit = {}
 
+-- 바다 느낌의 부드러운 색 (반투명 남색 바탕 + 밝은 포인트 색)
 Kit.Theme = {
-	Bg = Color3.fromRGB(28, 30, 46),
-	Panel = Color3.fromRGB(42, 45, 68),
-	Row = Color3.fromRGB(56, 60, 88),
+	Bg = Color3.fromRGB(16, 42, 72),
+	Panel = Color3.fromRGB(22, 54, 90),
+	Row = Color3.fromRGB(34, 74, 116),
 	Text = Color3.fromRGB(255, 255, 255),
-	Sub = Color3.fromRGB(190, 195, 220),
-	Blue = Color3.fromRGB(70, 150, 255),
-	Green = Color3.fromRGB(60, 200, 100),
-	Red = Color3.fromRGB(235, 70, 80),
-	Yellow = Color3.fromRGB(255, 200, 50),
-	Purple = Color3.fromRGB(160, 90, 255),
-	Orange = Color3.fromRGB(255, 140, 40),
-	Gray = Color3.fromRGB(110, 115, 135),
+	Sub = Color3.fromRGB(180, 215, 240),
+	Blue = Color3.fromRGB(45, 150, 230),
+	Green = Color3.fromRGB(55, 190, 120),
+	Red = Color3.fromRGB(230, 85, 95),
+	Yellow = Color3.fromRGB(255, 205, 70),
+	Purple = Color3.fromRGB(150, 110, 240),
+	Orange = Color3.fromRGB(255, 150, 60),
+	Gray = Color3.fromRGB(95, 120, 150),
 }
-Kit.Font = Enum.Font.GothamBold
+Kit.Font = Enum.Font.BuilderSansBold
+Kit.BgTransparency = 0.25
 
 function Kit.new(className: string, props, children)
 	local obj = Instance.new(className)
@@ -42,8 +44,26 @@ function Kit.corner(obj, radius)
 	return obj
 end
 
+-- 테두리: 검정 대신 은은한 흰 테두리로 (색을 주면 그 색으로 살짝)
 function Kit.stroke(obj, color, thickness)
-	Kit.new("UIStroke", { Color = color or Color3.new(0, 0, 0), Thickness = thickness or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = obj })
+	local soft = color == nil or color == Color3.new(0, 0, 0)
+	Kit.new("UIStroke", {
+		Color = if soft then Color3.new(1, 1, 1) else color,
+		Transparency = if soft then 0.7 else 0.35,
+		Thickness = math.min(thickness or 1.5, 2),
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = obj,
+	})
+	return obj
+end
+
+-- 위는 밝고 아래는 살짝 어두운 그라데이션 (버튼을 말랑하게)
+function Kit.gradient(obj)
+	Kit.new("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 210, 220)),
+		Parent = obj,
+	})
 	return obj
 end
 
@@ -54,6 +74,8 @@ function Kit.label(parent, text, props)
 		Text = text,
 		TextColor3 = Kit.Theme.Text,
 		TextScaled = true,
+		TextStrokeColor3 = Color3.fromRGB(10, 30, 55),
+		TextStrokeTransparency = 0.6,
 		Size = UDim2.new(1, 0, 0, 24),
 		Parent = parent,
 	})
@@ -75,8 +97,9 @@ function Kit.button(parent, text, color, onClick, props)
 		Size = UDim2.fromOffset(120, 40),
 		Parent = parent,
 	})
-	Kit.corner(b, 10)
-	Kit.stroke(b, Color3.new(0, 0, 0), 2)
+	Kit.corner(b, 14)
+	Kit.stroke(b)
+	Kit.gradient(b)
 	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), Parent = b })
 	Kit.new("UITextSizeConstraint", { MaxTextSize = 24, Parent = b })
 	for k, v in props or {} do
@@ -137,15 +160,16 @@ function Kit.panel(gui, title, width, height)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(width or 560, height or 520),
 		BackgroundColor3 = Kit.Theme.Panel,
+		BackgroundTransparency = 0.08,
 		Visible = false,
 		ZIndex = 5,
 		Parent = gui,
 	})
-	Kit.corner(frame, 16)
-	Kit.stroke(frame, Color3.new(0, 0, 0), 3)
+	Kit.corner(frame, 20)
+	Kit.stroke(frame)
 	Kit.autoScale(frame)
 	Kit.label(frame, title, { Size = UDim2.new(1, -70, 0, 40), Position = UDim2.fromOffset(16, 8), TextXAlignment = Enum.TextXAlignment.Left, Name = "Title" })
-	local close = Kit.button(frame, "X", Kit.Theme.Red, function()
+	local close = Kit.button(frame, "✕", Kit.Theme.Red, function()
 		frame.Visible = false
 	end, { Size = UDim2.fromOffset(44, 40), Position = UDim2.new(1, -54, 0, 8) })
 	close.Name = "Close"
@@ -185,15 +209,15 @@ end
 
 -- 한 줄짜리 목록 아이템
 function Kit.row(parent, height, order)
-	local r = Kit.new("Frame", { BackgroundColor3 = Kit.Theme.Row, Size = UDim2.new(1, 0, 0, height or 64), LayoutOrder = order or 0, Parent = parent })
-	Kit.corner(r, 10)
+	local r = Kit.new("Frame", { BackgroundColor3 = Kit.Theme.Row, BackgroundTransparency = 0.15, Size = UDim2.new(1, 0, 0, height or 64), LayoutOrder = order or 0, Parent = parent })
+	Kit.corner(r, 14)
 	return r
 end
 
 function Kit.swatch(parent, color, size)
 	local s = Kit.new("Frame", { BackgroundColor3 = color, Size = UDim2.fromOffset(size or 44, size or 44), Position = UDim2.fromOffset(10, 10), Parent = parent })
-	Kit.corner(s, 8)
-	Kit.stroke(s, Color3.new(0, 0, 0), 2)
+	Kit.corner(s, 22)
+	Kit.stroke(s)
 	return s
 end
 
@@ -202,7 +226,7 @@ local toastHolder
 function Kit.initToasts(gui)
 	toastHolder = Kit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 170),
+		Position = UDim2.new(0.5, 0, 0, 64),
 		Size = UDim2.fromOffset(520, 300),
 		BackgroundTransparency = 1,
 		ZIndex = 20,
@@ -232,15 +256,16 @@ function Kit.toast(text, kind)
 		Text = text,
 		TextColor3 = Kit.Theme.Text,
 		TextWrapped = true,
-		TextSize = 20,
-		Size = UDim2.fromOffset(500, 0),
+		TextSize = 19,
+		BackgroundTransparency = 0.12,
+		Size = UDim2.fromOffset(460, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = toastCount,
 		ZIndex = 20,
 		Parent = toastHolder,
 	})
-	Kit.corner(t, 10)
-	Kit.stroke(t, Color3.new(0, 0, 0), 2)
+	Kit.corner(t, 14)
+	Kit.stroke(t)
 	Kit.new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = t })
 	local children = toastHolder:GetChildren()
 	local labels = {}
@@ -269,18 +294,19 @@ function Kit.bigText(gui, text, color)
 	local l = Kit.new("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.38),
-		Size = UDim2.fromScale(0.7, 0.12),
+		Size = UDim2.fromScale(0.6, 0.09),
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBlack,
+		Font = Enum.Font.BuilderSansExtraBold,
 		Text = text,
 		TextScaled = true,
 		TextColor3 = color or Kit.Theme.Yellow,
-		TextStrokeTransparency = 0,
+		TextStrokeColor3 = Color3.fromRGB(10, 30, 55),
+		TextStrokeTransparency = 0.2,
 		ZIndex = 30,
 		Parent = gui,
 	})
 	l.Size = UDim2.fromScale(0.2, 0.04)
-	TweenService:Create(l, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.7, 0.12) }):Play()
+	TweenService:Create(l, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.6, 0.09) }):Play()
 	task.delay(1.8, function()
 		TweenService:Create(l, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		task.wait(0.4)

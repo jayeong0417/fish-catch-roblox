@@ -102,10 +102,17 @@ function PlayerState.UpdateWalkSpeed(player: Player)
 		return
 	end
 	local state = PlayerState.Get(player)
-	if state.Training or state.Fishing then
+	if state.Fishing then
 		humanoid.WalkSpeed = 0
 		humanoid.JumpPower = 0
 		humanoid.JumpHeight = 0
+		return
+	end
+	if state.Training then
+		-- 운동 중엔 못 걷지만 점프는 된다 (점프하면 운동이 멈춤)
+		humanoid.WalkSpeed = 0
+		humanoid.JumpPower = 50
+		humanoid.JumpHeight = 7.2
 		return
 	end
 	humanoid.JumpPower = 50

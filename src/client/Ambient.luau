@@ -33,26 +33,52 @@ function Ambient.Start()
 		tankFish[m] = nil
 	end)
 
-	-- 기지 밖 장식 물고기
+	-- 기지 밖 장식 물고기 (혼자 다니는 물고기 + 물고기 떼 + 큰 물고기)
 	local rng = Random.new()
 	local swimmers = {}
-	local commons = {}
+	local pool = {}
 	for _, biome in Biomes.List do
-		table.insert(commons, Biomes.GetFish(biome.FishIds[1]))
-		table.insert(commons, Biomes.GetFish(biome.FishIds[2]))
+		for r = 1, 4 do
+			table.insert(pool, Biomes.GetFish(biome.FishIds[r]))
+		end
 	end
-	for i = 1, 10 do
-		local fish = commons[rng:NextInteger(1, #commons)]
+	local function addSwimmer(fish, scale, radius, height, speed, angle, offset)
 		local model = FishModel.Build(fish, false)
-		model:ScaleTo(1.4)
+		model:ScaleTo(scale)
+		for _, d in model:GetDescendants() do
+			if d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+				d:Destroy()
+			end
+		end
 		model.Parent = folder
-		table.insert(swimmers, {
-			Model = model,
-			Radius = rng:NextNumber(Layout.DomeRadius + 15, 220),
-			Height = rng:NextNumber(8, 45),
-			Speed = rng:NextNumber(0.04, 0.09) * (if i % 2 == 0 then 1 else -1),
-			Angle = rng:NextNumber(0, math.pi * 2),
-		})
+		table.insert(swimmers, { Model = model, Radius = radius, Height = height, Speed = speed, Angle = angle, Offset = offset or Vector3.zero, Phase = rng:NextNumber(0, 10) })
+	end
+	-- 혼자 다니는 물고기
+	for i = 1, 26 do
+		addSwimmer(pool[rng:NextInteger(1, #pool)], rng:NextNumber(1, 1.8), rng:NextNumber(Layout.DomeRadius + 10, 260), rng:NextNumber(4, 50), rng:NextNumber(0.03, 0.09) * (if i % 2 == 0 then 1 else -1), rng:NextNumber(0, math.pi * 2))
+	end
+	-- 물고기 떼 (같은 물고기 여러 마리가 붙어서 같이 다님)
+	for i = 1, 7 do
+		local fish = pool[rng:NextInteger(1, #pool)]
+		local radius = rng:NextNumber(Layout.DomeRadius + 12, 220)
+		local height = rng:NextNumber(8, 40)
+		local speed = rng:NextNumber(0.04, 0.08) * (if i % 2 == 0 then 1 else -1)
+		local angle = rng:NextNumber(0, math.pi * 2)
+		for _ = 1, 9 do
+			addSwimmer(fish, 0.7, radius, height, speed, angle, Vector3.new(rng:NextNumber(-5, 5), rng:NextNumber(-3, 3), rng:NextNumber(-5, 5)))
+		end
+	end
+	-- 큰 물고기 (고래, 가오리, 거북)
+	local bigOnes = {}
+	for _, fish in Biomes.FishList do
+		if (fish.Kind == "ray" or fish.Kind == "turtle" or string.find(fish.Name, "고래", 1, true)) and fish.Rarity <= 9 then
+			table.insert(bigOnes, fish)
+		end
+	end
+	for i = 1, 4 do
+		if #bigOnes > 0 then
+			addSwimmer(bigOnes[rng:NextInteger(1, #bigOnes)], rng:NextNumber(3, 5), rng:NextNumber(200, 300), rng:NextNumber(30, 70), 0.025 * (if i % 2 == 0 then 1 else -1), rng:NextNumber(0, math.pi * 2))
+		end
 	end
 
 	-- 공기방울
@@ -103,9 +129,12 @@ function Ambient.Start()
 		end
 		for _, s in swimmers do
 			s.Angle += s.Speed * dt
-			local pos = Vector3.new(math.cos(s.Angle) * s.Radius, s.Height + math.sin(t + s.Radius) * 2, math.sin(s.Angle) * s.Radius)
 			local tangent = Vector3.new(-math.sin(s.Angle), 0, math.cos(s.Angle)) * math.sign(s.Speed)
-			s.Model:PivotTo(CFrame.lookAt(pos, pos + tangent) * CFrame.Angles(0, math.sin(t * 6) * 0.15, 0))
+			local outward = Vector3.new(math.cos(s.Angle), 0, math.sin(s.Angle))
+			local pos = outward * s.Radius + Vector3.new(0, s.Height + math.sin(t * 0.7 + s.Phase) * 2, 0)
+			-- 떼 안에서의 자리 (진행 방향 기준)
+			pos += tangent * s.Offset.Z + outward * s.Offset.X + Vector3.new(0, s.Offset.Y, 0)
+			s.Model:PivotTo(CFrame.lookAt(pos, pos + tangent) * CFrame.Angles(0, math.sin(t * 6 + s.Phase) * 0.15, 0))
 		end
 		for _, b in bubbles do
 			b.Y += b.Speed * dt

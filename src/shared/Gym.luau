@@ -4,28 +4,28 @@
 -- 경험치를 다 채우면 레벨 업 -> 힘이 오른다. 레벨이 높을수록 필요한 경험치도, 오르는 힘도 많아진다.
 local Gym = {}
 
--- 4단계마다 재질이 바뀌고(나무 -> 쇠 -> 황금 -> 다이아 -> 우주), 단계마다 기구 종류가 바뀐다.
+-- 운동기구는 언제나 아령. 단계마다 아령 디자인만 바뀐다 (EquipmentModel.Styles).
 Gym.Levels = {
 	{ Name = "나무 아령", Gain = 2, Cost = 0 },
-	{ Name = "나무 벤치프레스", Gain = 3, Cost = 150 },
-	{ Name = "나무 러닝머신", Gain = 5, Cost = 600 },
-	{ Name = "나무 샌드백", Gain = 8, Cost = 2500 },
-	{ Name = "쇠 아령", Gain = 12, Cost = 9000 },
-	{ Name = "쇠 벤치프레스", Gain = 18, Cost = 30000 },
-	{ Name = "쇠 러닝머신", Gain = 27, Cost = 100000 },
-	{ Name = "쇠 샌드백", Gain = 40, Cost = 350000 },
-	{ Name = "황금 아령", Gain = 60, Cost = 1200000 },
-	{ Name = "황금 벤치프레스", Gain = 90, Cost = 4000000 },
-	{ Name = "황금 러닝머신", Gain = 135, Cost = 13000000 },
-	{ Name = "황금 샌드백", Gain = 200, Cost = 45000000 },
-	{ Name = "다이아 아령", Gain = 300, Cost = 150000000 },
-	{ Name = "다이아 벤치프레스", Gain = 450, Cost = 500000000 },
-	{ Name = "다이아 러닝머신", Gain = 680, Cost = 1600000000 },
-	{ Name = "다이아 샌드백", Gain = 1000, Cost = 5000000000 },
-	{ Name = "우주 아령", Gain = 1500, Cost = 16000000000 },
-	{ Name = "우주 벤치프레스", Gain = 2300, Cost = 50000000000 },
-	{ Name = "우주 러닝머신", Gain = 3500, Cost = 160000000000 },
-	{ Name = "우주 샌드백", Gain = 5000, Cost = 500000000000 },
+	{ Name = "돌 아령", Gain = 3, Cost = 150 },
+	{ Name = "철 아령", Gain = 5, Cost = 600 },
+	{ Name = "구리 아령", Gain = 8, Cost = 2500 },
+	{ Name = "은 아령", Gain = 12, Cost = 9000 },
+	{ Name = "금 아령", Gain = 18, Cost = 30000 },
+	{ Name = "루비 아령", Gain = 27, Cost = 100000 },
+	{ Name = "사파이어 아령", Gain = 40, Cost = 350000 },
+	{ Name = "에메랄드 아령", Gain = 60, Cost = 1200000 },
+	{ Name = "자수정 아령", Gain = 90, Cost = 4000000 },
+	{ Name = "다이아몬드 아령", Gain = 135, Cost = 13000000 },
+	{ Name = "흑요석 아령", Gain = 200, Cost = 45000000 },
+	{ Name = "용암 아령", Gain = 300, Cost = 150000000 },
+	{ Name = "얼음 수정 아령", Gain = 450, Cost = 500000000 },
+	{ Name = "번개 아령", Gain = 680, Cost = 1600000000 },
+	{ Name = "무지개 아령", Gain = 1000, Cost = 5000000000 },
+	{ Name = "네온 아령", Gain = 1500, Cost = 16000000000 },
+	{ Name = "은하 아령", Gain = 2300, Cost = 50000000000 },
+	{ Name = "별빛 아령", Gain = 3500, Cost = 160000000000 },
+	{ Name = "우주 아령", Gain = 5000, Cost = 500000000000 },
 }
 
 Gym.MaxLevel = #Gym.Levels

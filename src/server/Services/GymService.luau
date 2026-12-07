@@ -42,7 +42,7 @@ function GymService.Render(player: Player)
 end
 
 -- 클라이언트들이 이 값을 보고 운동 동작과 손에 드는 도구를 보여준다
--- TrainKind: 1 아령, 2 바벨, 3 러닝머신, 4 샌드백 / TrainLevel: 운동기구 단계 (도구 디자인)
+-- TrainKind: 1 아령 / TrainLevel: 운동기구 단계 (아령 디자인)
 local function setTrainAttributes(player: Player)
 	local character = player.Character
 	if not character then
@@ -50,7 +50,7 @@ local function setTrainAttributes(player: Player)
 	end
 	local data = S.DataService.Get(player)
 	local on = S.PlayerState.Get(player).Training and data ~= nil
-	character:SetAttribute("TrainKind", if on then ((data.GymLevel - 1) % 4) + 1 else nil)
+	character:SetAttribute("TrainKind", if on then 1 else nil) -- 언제나 아령
 	character:SetAttribute("TrainLevel", if on then data.GymLevel else nil)
 end
 

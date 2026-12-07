@@ -5,7 +5,7 @@
 --   2 바벨(벤치프레스 단계): 바벨을 들고 스쿼트 -> 일어나며 머리 위로 밀어 올리기
 --   3 러닝머신: 벨트 위에서 팔꿈치를 굽히고 달리기
 --   4 샌드백: 권투 장갑을 끼고 가드 자세에서 잽, 스트레이트 번갈아 치기
--- 손에 드는 도구는 그 사람 운동기구의 단계 디자인(나무/쇠/황금/다이아/우주)과 똑같은 색·재질이다.
+-- 손에 드는 아령은 그 사람 운동기구의 단계 디자인(나무/돌/철/.../우주)과 똑같다.
 -- 운동이 끝나면 도구는 바로 사라지고 관절은 원래대로 돌아온다.
 -- R6, R15 캐릭터 모두 지원 (R15 는 팔꿈치·무릎까지 움직임).
 local Players = game:GetService("Players")
@@ -119,39 +119,41 @@ local function dumbbellAt(model, hand, cf, t, length, plate)
 end
 
 local function buildProps(rig, character, kind, level)
-	local t = EquipmentModel.TierOf(level)
+	local style, scale = EquipmentModel.StyleOf(level)
 	local model = newProp(character)
 	local right, left = rig.RightHand, rig.LeftHand
 	if kind == 1 then
+		-- 운동기구와 같은 디자인의 아령을 양손에
 		for _, hand in { right, left } do
 			if hand then
-				dumbbellAt(model, hand, gripCFrame(rig, hand), t, 1.6, 1)
+				local glow = EquipmentModel.Dumbbell(model, gripCFrame(rig, hand), style, scale * 0.6, {})
+				for _, p in model:GetChildren() do
+					if p:IsA("BasePart") and not p:FindFirstChildOfClass("WeldConstraint") then
+						p.Anchored = false
+						p.Massless = true
+						p.CanCollide = false
+						p.CanQuery = false
+						p.CanTouch = false
+						p.Material = Enum.Material.SmoothPlastic
+						local weld = Instance.new("WeldConstraint")
+						weld.Part0 = hand
+						weld.Part1 = p
+						weld.Parent = p
+					end
+				end
+				for _, p in glow do
+					p.Material = Enum.Material.Neon
+				end
 			end
 		end
-	elseif kind == 2 then
-		-- 바벨: 오른손에 붙여서 왼손 쪽까지 이어지게
-		if right and left then
-			local rightGrip = gripCFrame(rig, right)
-			local leftGrip = gripCFrame(rig, left)
-			local mid = (rightGrip.Position + leftGrip.Position) / 2
-			local axis = (leftGrip.Position - rightGrip.Position)
-			if axis.Magnitude < 0.5 then
-				axis = rightGrip.RightVector * -1
-			end
-			local cf = CFrame.lookAt(mid, mid + axis.Unit) * CFrame.Angles(0, math.rad(90), 0)
-			local length = axis.Magnitude + 2.6
-			piece(model, right, cf, Enum.PartType.Cylinder, Vector3.new(length, 0.26, 0.26), t.Trim, t.TrimMaterial)
-			for _, side in { -1, 1 } do
-				piece(model, right, cf * CFrame.new(side * (length / 2 - 0.5), 0, 0), Enum.PartType.Cylinder, Vector3.new(0.4, 1.7, 1.7), t.Weight, t.Material)
-			end
-		end
-	elseif kind == 4 then
-		-- 권투 장갑 (운동기구 샌드백 색)
-		for _, hand in { right, left } do
-			if hand then
-				local cf = hand.CFrame * CFrame.new(0, if rig.R15 then -0.15 else -0.9, 0)
-				piece(model, hand, cf, Enum.PartType.Ball, Vector3.one * 1.15, t.Main, t.Material)
-				piece(model, hand, cf * CFrame.new(0, 0.5, 0), Enum.PartType.Cylinder, Vector3.new(0.3, 0.9, 0.9), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	else
+		local t = { Trim = style.Handle, Weight = style.Weight, Main = style.Accent, Material = Enum.Material.SmoothPlastic, TrimMaterial = Enum.Material.SmoothPlastic }
+		if kind == 4 then
+			for _, hand in { right, left } do
+				if hand then
+					local cf = hand.CFrame * CFrame.new(0, if rig.R15 then -0.15 else -0.9, 0)
+					piece(model, hand, cf, Enum.PartType.Ball, Vector3.one * 1.15, t.Main, t.Material)
+				end
 			end
 		end
 	end

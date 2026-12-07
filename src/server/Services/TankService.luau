@@ -13,6 +13,7 @@ local Tanks = require(Shared.Tanks)
 local Remotes = require(Shared.Remotes)
 local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
+local Layout = require(Shared.Layout)
 
 local TankService = {}
 local S
@@ -171,7 +172,7 @@ local function placeHeld(player, plot)
 	table.insert(data.Tank, uid)
 	clearHeld(player)
 	local fish = Biomes.GetFish(data.Fish[uid])
-	S.DataService.Notify(player, fish.Name .. "을(를) 수족관에 넣었어요! 💰" .. Format.Number(fish.Income) .. "/초", "success")
+	S.DataService.Notify(player, "🐟 " .. fish.Name .. "  💵+" .. Format.Number(fish.Income) .. "/초", "success")
 	TankService.Render(player)
 end
 
@@ -195,7 +196,6 @@ function TankService.Start()
 		clearHeld(player)
 		state.Holding = uid
 		showHeld(player, Biomes.GetFish(data.Fish[uid]))
-		S.DataService.Notify(player, "🐟 이제 내 수족관을 클릭하면 들어가요!", "info")
 		S.DataService.Dirty(player)
 	end)
 
@@ -253,6 +253,41 @@ function TankService.Start()
 		end
 		data.Fish[uid] = nil
 		S.DataService.Dirty(player)
+	end)
+
+	-- 판매 상점: 가방에 있는 물고기(수족관에 넣은 것 제외)를 판다
+	Remotes.Get("SellFish").OnServerEvent:Connect(function(player, uids)
+		local data = S.DataService.Get(player)
+		if not data or typeof(uids) ~= "table" or not S.PlayerState.Cooldown(player, "Sell", 0.2) then
+			return
+		end
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if not hrp or (hrp.Position - Layout.SellShop).Magnitude > Layout.SellDistance + 6 then
+			S.DataService.Notify(player, "판매 상점 앞에서만 팔 수 있어요!", "error")
+			return
+		end
+		local holding = S.PlayerState.Get(player).Holding
+		local total, count = 0, 0
+		for i, uid in uids do
+			if i > Tanks.InventoryLimit then
+				break
+			end
+			local fish = typeof(uid) == "string" and data.Fish[uid] and Biomes.GetFish(data.Fish[uid])
+			if fish and not inTank(data, uid) then
+				if holding == uid then
+					clearHeld(player)
+				end
+				data.Fish[uid] = nil
+				total += Tanks.SellPrice(fish)
+				count += 1
+			end
+		end
+		if count > 0 then
+			data.Cash += total
+			S.DataService.Notify(player, string.format("💰 +%s", Format.Number(total)), "success")
+			S.DataService.Dirty(player)
+		end
 	end)
 
 	-- 1초마다 수족관 수입

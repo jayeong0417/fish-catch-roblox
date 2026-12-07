@@ -6,7 +6,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Biomes = require(Shared.Biomes)
 local Rarities = require(Shared.Rarities)
-local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
 
 return function(ctx)
@@ -36,32 +35,7 @@ return function(ctx)
 	end
 
 	local function viewport(parent, fish)
-		local vp = Kit.new("ViewportFrame", {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 6),
-			Size = UDim2.new(1, -12, 0, 64),
-			BackgroundTransparency = 1,
-			Ambient = Color3.fromRGB(200, 200, 200),
-			LightColor = Color3.new(1, 1, 1),
-			LightDirection = Vector3.new(-1, -1, -0.5),
-			Parent = parent,
-		})
-		local model = FishModel.Build(fish, false)
-		for _, d in model:GetDescendants() do
-			if d:IsA("ParticleEmitter") or d:IsA("PointLight") then
-				d:Destroy()
-			end
-		end
-		local cf, size = model:GetBoundingBox()
-		local center = cf.Position
-		local dist = math.max(size.X, size.Y, size.Z) * 1.15 + 1
-		model.Parent = vp
-		local camera = Instance.new("Camera")
-		camera.FieldOfView = 40
-		camera.CFrame = CFrame.lookAt(center + Vector3.new(dist * 1.3, dist * 0.45, -dist * 0.6), center)
-		camera.Parent = vp
-		vp.CurrentCamera = camera
-		return vp
+		return ctx.FishView.Fish(parent, fish, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(1, -12, 0, 64) })
 	end
 
 	local function build()

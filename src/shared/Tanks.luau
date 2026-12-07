@@ -12,4 +12,10 @@ function Tanks.UpgradeCost(upgradesBought: number): number
 	return math.floor(250 * 2.6 ^ upgradesBought)
 end
 
+-- 판매 상점에서 물고기 한 마리를 팔 때 받는 돈 (1초 수입의 25배)
+Tanks.SellMultiplier = 25
+function Tanks.SellPrice(fish): number
+	return math.max(1, math.floor(fish.Income * Tanks.SellMultiplier))
+end
+
 return Tanks

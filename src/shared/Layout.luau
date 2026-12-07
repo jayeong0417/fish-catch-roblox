@@ -13,7 +13,9 @@ Layout.HoleHalf = 10
 Layout.ZoneHalf = 22
 Layout.ShaftWall = 4 -- 구멍 벽 두께
 Layout.Spawn = Vector3.new(0, 0, 82)
-Layout.Shop = Vector3.new(62, 0, 58)
+Layout.Shop = Vector3.new(-13, 0, -12) -- 미끼 상점: 수족관 줄 바로 앞
+Layout.SellShop = Vector3.new(13, 0, -12) -- 물고기 판매 상점: 미끼 상점 옆
+Layout.SellDistance = 20 -- 판매 상점에서 이만큼 안에 있어야 팔 수 있다
 
 Layout.TankCount = 5
 Layout.TankSize = 24

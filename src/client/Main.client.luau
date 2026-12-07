@@ -15,6 +15,7 @@ local Biomes = require(Shared.Biomes)
 local Baits = require(Shared.Baits)
 local Layout = require(Shared.Layout)
 local Kit = require(script.Parent:WaitForChild("UIKit"))
+local FishView = require(script.Parent:WaitForChild("FishView"))
 require(script.Parent:WaitForChild("WorkoutAnimator")).Start()
 require(script.Parent:WaitForChild("Ambient")).Start()
 local FishingFx = require(script.Parent:WaitForChild("FishingFx"))
@@ -42,6 +43,7 @@ local panels = {}
 local ctx = {
 	Gui = gui,
 	Kit = Kit,
+	FishView = FishView,
 	GetData = function()
 		return Data
 	end,
@@ -57,7 +59,10 @@ end
 
 local PanelFolder = script.Parent:WaitForChild("Panels")
 panels.Shop = require(PanelFolder:WaitForChild("Shop"))(ctx)
-panels.Inventory = require(PanelFolder:WaitForChild("Inventory"))(ctx)
+local InventoryModule = require(PanelFolder:WaitForChild("Inventory"))
+ctx.GroupBag = InventoryModule.GroupBag
+panels.Inventory = InventoryModule.Build(ctx)
+panels.Sell = require(PanelFolder:WaitForChild("Sell"))(ctx)
 panels.Pets = require(PanelFolder:WaitForChild("Pets"))(ctx)
 panels.Index = require(PanelFolder:WaitForChild("Index"))(ctx)
 
@@ -103,23 +108,6 @@ local cashLabel = Kit.label(cashRow, "💵: 0", { Size = UDim2.fromScale(1, 1), 
 cashLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
 local incomeLabel = Kit.label(cashRow, "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 2), Size = UDim2.new(0.45, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = T.Sub, TextStrokeTransparency = 0.2 })
 incomeLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 16
-
--- 낚시 상태 (미끼가 내려가는 중... 등)
-local statusLabel = Kit.new("TextLabel", {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 20),
-	Size = UDim2.fromOffset(480, 38),
-	BackgroundColor3 = T.Blue,
-	Font = Kit.Font,
-	TextScaled = true,
-	TextColor3 = T.Text,
-	TextStrokeTransparency = 0.5,
-	Visible = false,
-	Parent = gui,
-})
-Kit.brick(statusLabel, 12)
-Kit.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = statusLabel })
-Kit.autoScale(statusLabel)
 
 -------------------------------------------------------------------------------
 -- 왼쪽 버튼 (상점, 가방) / 오른쪽 버튼 (펫)
@@ -194,10 +182,6 @@ UserInputService.JumpRequest:Connect(function()
 end)
 FishingFx.Start({
 	Minigame = minigame,
-	SetStatus = function(text)
-		statusLabel.Text = text
-		statusLabel.Visible = text ~= ""
-	end,
 	BigText = function(text, color)
 		Kit.bigText(gui, text, color)
 	end,
@@ -211,13 +195,15 @@ Kit.autoScale(bottom)
 
 local holdingBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -60), Size = UDim2.fromOffset(460, 46), BackgroundColor3 = T.Yellow, Visible = false, Parent = bottom })
 Kit.brick(holdingBar, 12)
-local holdingText = Kit.label(holdingBar, "", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -120, 1, 0), TextColor3 = Color3.fromRGB(40, 30, 10), TextStrokeTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left })
-Kit.button(holdingBar, "취소", T.Red, function()
+local holdingText = Kit.label(holdingBar, "", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -120, 1, 0), TextColor3 = Color3.fromRGB(40, 30, 10), TextStrokeTransparency = 1 })
+Kit.button(holdingBar, "✕", T.Red, function()
 	Remotes.Get("CancelHold"):FireServer()
 end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 
--- 파워 게이지: 레고 블록 칸 10개 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다. 하얀 바 위치가 파워
+-- 파워 게이지: 레고 블록 칸 10개 x1 ~ x10 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다.
+-- 하얀 바가 있는 칸이 배율: xk 칸에서 던지면 최대 깊이의 k/10 (x1 = 10%, x10 = 100%) 까지 내려간다
 local SEGMENTS = 10
+local cellFrames = {}
 local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, Parent = bottom })
 local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 28), TextStrokeTransparency = 0 })
 local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = gaugeFrame })
@@ -230,11 +216,13 @@ for i = 1, SEGMENTS do
 	local color = if a < 0.5 then T.Green:Lerp(T.Yellow, a * 2) else T.Yellow:Lerp(T.Red, (a - 0.5) * 2)
 	local cell = Kit.new("Frame", { Size = UDim2.new(1 / SEGMENTS, -6 + 6 / SEGMENTS, 1, 0), BackgroundColor3 = color, LayoutOrder = i, Parent = cells })
 	Kit.brick(cell, 10)
+	local mult = Kit.label(cell, "x" .. i, { Size = UDim2.fromScale(1, 1), ZIndex = 4, TextStrokeTransparency = 0 })
+	mult:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 24
+	cellFrames[i] = { Frame = cell, Color = color, Label = mult }
 end
 local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 24), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
 Kit.corner(powerBar, 4)
 Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerBar })
-local gaugeHint = Kit.label(gaugeFrame, "👆 화면 아무 곳이나 클릭하면 미끼를 던져요!", { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 30), TextColor3 = T.Yellow, TextStrokeTransparency = 0 })
 
 local gaugeActive = false
 local gaugeStart = 0
@@ -300,6 +288,14 @@ end)
 -- 매 프레임 업데이트
 -------------------------------------------------------------------------------
 RunService.RenderStepped:Connect(function()
+	-- 판매 상점에서 멀어지면 판매 창 닫기
+	if panels.Sell.Frame.Visible then
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if not hrp or (hrp.Position - Layout.SellShop).Magnitude > Layout.SellDistance then
+			panels.Sell.Frame.Visible = false
+		end
+	end
 	local active = canGauge()
 	if active and not gaugeActive then
 		gaugeStart = os.clock()
@@ -310,10 +306,18 @@ RunService.RenderStepped:Connect(function()
 		-- 0 -> 1 -> 0 왔다갔다하는 게이지
 		local t = (os.clock() - gaugeStart) / 0.9
 		local phase = t % 2
-		power = if phase <= 1 then phase else 2 - phase
-		power = math.max(power, 0.02)
-		powerBar.Position = UDim2.new(power, 6 - 12 * power, 0.5, 0)
-		gaugeHint.TextTransparency = 0.25 + 0.25 * math.sin(os.clock() * 6)
+		local pos = if phase <= 1 then phase else 2 - phase
+		powerBar.Position = UDim2.new(pos, 6 - 12 * pos, 0.5, 0)
+		-- 하얀 바가 있는 칸 = 배율 (x1 ~ x10)
+		local k = math.clamp(math.floor(pos * SEGMENTS) + 1, 1, SEGMENTS)
+		power = k / SEGMENTS
+		for i, c in cellFrames do
+			local on = i == k
+			c.Frame.BackgroundColor3 = if on then Kit.Lighter(c.Color, 0.35) else c.Color
+			c.Label.TextTransparency = if on then 0 else 0.25
+			c.Label.Size = if on then UDim2.fromScale(1.3, 1.3) else UDim2.fromScale(1, 1)
+			c.Label.Position = if on then UDim2.fromScale(-0.15, -0.15) else UDim2.fromScale(0, 0)
+		end
 	end
 end)
 
@@ -321,7 +325,6 @@ end)
 -- 데이터 받기
 -------------------------------------------------------------------------------
 local lastSignature = ""
-local trainingShown = false
 
 local function signature(data)
 	return HttpService:JSONEncode({
@@ -364,27 +367,19 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 	levelLabel.Text = "⭐ Lv." .. data.Level
 	xpText.Text = Format.Number(data.Xp) .. " / " .. Format.Number(c.XpNeeded)
 
-	if c.Training then
-		statusLabel.Text = "💪 운동 중! (점프하면 멈춰요)"
-		statusLabel.Visible = true
-		trainingShown = true
-		if previous and (data.Xp ~= previous.Xp or data.Level ~= previous.Level) then
-			floatText("+" .. Format.Number(c.TrainGain) .. " 경험치", T.Purple)
-		end
-	elseif trainingShown then
-		trainingShown = false
-		statusLabel.Visible = false
+	if c.Training and previous and (data.Xp ~= previous.Xp or data.Level ~= previous.Level) then
+		floatText("+" .. Format.Number(c.TrainGain), T.Purple)
 	end
 	UpgradePad.Refresh(data)
 
 	local bait = Baits.Get(data.EquippedBait) or Baits.Get(Baits.Default)
 	local luckText = if c.LuckMult > 1 then string.format(" · 🍀x%.1f", c.LuckMult) else ""
-	gaugeInfo.Text = string.format("미끼: %s · 행운 x%.1f%s · 최대 %dm", bait.Name, c.Luck, luckText, math.floor(c.MaxDepth))
+	gaugeInfo.Text = string.format("🪱 %s   🍀 x%.1f%s", bait.Name, c.Luck, luckText)
 
 	if c.Holding and data.Fish[c.Holding] then
 		local fish = Biomes.GetFish(data.Fish[c.Holding])
 		holdingBar.Visible = true
-		holdingText.Text = "🐟 " .. fish.Name .. " 들고 있음 → 내 수족관을 클릭!"
+		holdingText.Text = "🐟 " .. fish.Name
 	else
 		holdingBar.Visible = false
 	end
@@ -409,6 +404,8 @@ end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	if prompt.Name == "ShopPrompt" then
 		panels.Shop.Open("미끼")
+	elseif prompt.Name == "SellPrompt" then
+		panels.Sell.Open()
 	end
 end)
 

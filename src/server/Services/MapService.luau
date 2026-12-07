@@ -538,21 +538,25 @@ local function buildHub()
 	spawn.Neutral = true
 	spawn.Parent = hub
 
-	-- 미끼 상점
-	local shop = Instance.new("Model")
-	shop.Name = "Shop"
-	shop.Parent = hub
-	local sp = Layout.Shop
-	local wood = Color3.fromRGB(160, 95, 53)
-	part({ Name = "Counter", Size = Vector3.new(16, 4, 4), Position = sp + Vector3.new(0, 2, -4), Color = wood, Parent = shop })
-	for _, dx in { -7.5, 7.5 } do
-		part({ Name = "Pole", Size = Vector3.new(1, 10, 1), Position = sp + Vector3.new(dx, 5, -6), Color = wood, Parent = shop })
+	-- 수족관 줄 바로 앞: 미끼 상점 + 물고기 판매 상점
+	local function stand(name, sp, roofColor, signText, signColor, promptName, objectText, goods)
+		local shop = Instance.new("Model")
+		shop.Name = name
+		shop.Parent = hub
+		local wood = Color3.fromRGB(160, 95, 53)
+		part({ Name = "Counter", Size = Vector3.new(14, 4, 4), Position = sp + Vector3.new(0, 2, -4), Color = wood, Parent = shop })
+		for _, dx in { -6.5, 6.5 } do
+			part({ Name = "Pole", Size = Vector3.new(1, 10, 1), Position = sp + Vector3.new(dx, 5, -6), Color = wood, Parent = shop })
+		end
+		part({ Name = "Roof", Size = Vector3.new(16, 1, 8), Position = sp + Vector3.new(0, 10.5, -5), Color = roofColor, Parent = shop })
+		for i, color in goods do
+			part({ Name = "Goods", Size = Vector3.new(2, 2, 2), Position = sp + Vector3.new(-6 + i * 4, 5, -4), Color = color, Parent = shop })
+		end
+		sign(shop, signText, CFrame.new(sp + Vector3.new(0, 13, -1)), 13, signColor)
+		prompt(part({ Name = "PromptPart", Size = Vector3.new(4, 4, 4), Position = sp + Vector3.new(0, 3, 0), Transparency = 1, CanCollide = false, Parent = shop }), promptName, "열기", objectText)
 	end
-	part({ Name = "Roof", Size = Vector3.new(18, 1, 8), Position = sp + Vector3.new(0, 10.5, -5), Color = Color3.fromRGB(13, 105, 172), Parent = shop })
-	part({ Name = "BaitBucket", Size = Vector3.new(2, 2, 2), Position = sp + Vector3.new(-4, 5, -4), Color = Color3.fromRGB(225, 120, 130), Parent = shop })
-	part({ Name = "BaitBucket", Size = Vector3.new(2, 2, 2), Position = sp + Vector3.new(4, 5, -4), Color = Color3.fromRGB(255, 210, 40), Parent = shop })
-	sign(shop, "🪱 미끼 상점", CFrame.new(sp + Vector3.new(0, 13, -1)), 14, Color3.fromRGB(218, 133, 65))
-	prompt(part({ Name = "PromptPart", Size = Vector3.new(4, 4, 4), Position = sp + Vector3.new(0, 3, 0), Transparency = 1, CanCollide = false, Parent = shop }), "ShopPrompt", "상점 열기", "미끼 상점")
+	stand("Shop", Layout.Shop, Color3.fromRGB(13, 105, 172), "🪱 미끼 상점", Color3.fromRGB(218, 133, 65), "ShopPrompt", "미끼 상점", { Color3.fromRGB(225, 120, 130), Color3.fromRGB(255, 210, 40) })
+	stand("SellShop", Layout.SellShop, Color3.fromRGB(40, 150, 70), "💰 물고기 판매", Color3.fromRGB(75, 151, 75), "SellPrompt", "물고기 판매", { Color3.fromRGB(70, 145, 255), Color3.fromRGB(255, 190, 40) })
 
 	for i = 1, Layout.TankCount do
 		buildTank(hub, i)

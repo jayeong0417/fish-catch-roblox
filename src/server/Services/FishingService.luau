@@ -1,6 +1,7 @@
 --!nocheck
--- 미끼 던지기 -> 구멍 아래로 가라앉기 -> 물고기가 물면 줄 당기기 미니게임 -> 성공하면 물고기 획득.
+-- 미끼 던지기 -> 구멍 아래로 가라앉기 -> 물고기가 다가오면 타이밍 클릭 미니게임 -> 성공하면 물고기 획득.
 -- 미니게임은 클라이언트에서 하고, 서버는 시간/순서가 맞는지만 확인한다.
+-- 성공하면 연출(물고기가 올라와 이름/등급/돈 보여주기)이 끝날 때까지 멈춰 있다가 내 수족관 앞으로 이동한다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,17 +22,53 @@ FishingService.AnnounceRarity = 7 -- 이 등급 이상을 낚으면 모두에게
 local rng = Random.new()
 local nextToken = 0
 
-local function finish(player: Player, success: boolean, reason: string?)
+-- 내 수족관 앞 (운동기구 원과 업그레이드 발판을 피한 자리) 으로 보내기
+local function teleportToTank(player: Player)
+	local plot = S.MapService.GetPlot(player)
+	local character = player.Character
+	if not plot or not character or not character:FindFirstChild("HumanoidRootPart") then
+		return
+	end
+	local c = plot.Center
+	local pos = Vector3.new(c.X + 7, 3.2, c.Z + plot.Size / 2 + 18)
+	character:PivotTo(CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z)))
+end
+
+-- 성공 연출이 끝남 -> 다시 움직일 수 있게
+local function endReveal(player: Player, token, teleport: boolean)
 	local state = S.PlayerState.Get(player)
 	local f = state.Fishing
-	if not f then
+	if not f or f.Token ~= token then
 		return
 	end
 	state.Fishing = nil
+	if teleport and player.Parent then
+		teleportToTank(player)
+	end
+	S.PlayerState.UpdateWalkSpeed(player)
+	S.DataService.Dirty(player)
+end
+
+local function finish(player: Player, success: boolean, reason: string?)
+	local state = S.PlayerState.Get(player)
+	local f = state.Fishing
+	if not f or f.Phase == "reveal" then
+		return
+	end
 	local fish = f.Fish
 	if success and not S.TankService.AddFish(player, fish.Id) then
 		success = false
 		reason = "full"
+	end
+	if success and player.Parent then
+		-- 연출 동안은 계속 멈춰 있다
+		f.Phase = "reveal"
+		local token = f.Token
+		task.delay(Fishing.RevealTime(f.Depth) + 0.3, function() -- 클라이언트 연출이 조금 늦게 시작하니 여유
+			endReveal(player, token, true)
+		end)
+	else
+		state.Fishing = nil
 	end
 	S.PlayerState.UpdateWalkSpeed(player)
 	S.DataService.Dirty(player)
@@ -50,14 +87,11 @@ local function finish(player: Player, success: boolean, reason: string?)
 	end
 	local rarity = Rarities.List[fish.Rarity]
 	if success then
-		S.DataService.Notify(player, string.format("🎉 %s [%s] 낚았다! (%s %dm)", fish.Name, rarity.Name, f.Biome.Name, math.floor(f.Depth)), "success")
 		if fish.Rarity >= FishingService.AnnounceRarity then
 			S.DataService.NotifyAll(string.format("✨ %s님이 %s 등급 [%s]을(를) 낚았어요! (%s)", player.DisplayName, rarity.Name, fish.Name, f.Biome.Name), "rare")
 		end
 	elseif reason == "full" then
 		S.DataService.Notify(player, "가방이 꽉 차서 물고기를 놓아줬어요! 수족관에 넣거나 놓아주세요.", "error")
-	elseif reason ~= "cancel" then -- cancel(리스폰 등)은 알림 없음
-		S.DataService.Notify(player, string.format("💨 [%s] 물고기가 도망갔어요...", rarity.Name), "error")
 	end
 end
 
@@ -160,7 +194,7 @@ local function onThrow(player: Player, power)
 		})
 		task.delay(Fishing.ServerTimeout, function()
 			local current = state.Fishing
-			if current and current.Token == token then
+			if current and current.Token == token and current.Phase == "biting" then
 				finish(player, false, "timeout")
 			end
 		end)
@@ -189,7 +223,10 @@ function FishingService.Start()
 
 	local function watch(player)
 		player.CharacterAdded:Connect(function()
-			if S.PlayerState.Get(player).Fishing then
+			local f = S.PlayerState.Get(player).Fishing
+			if f and f.Phase == "reveal" then
+				endReveal(player, f.Token, false)
+			elseif f then
 				finish(player, false, "cancel")
 			end
 		end)
@@ -200,7 +237,9 @@ function FishingService.Start()
 	end
 	S.DataService.OnRemoving(function(player)
 		local state = S.PlayerState.Get(player)
-		if state.Fishing then
+		if state.Fishing and state.Fishing.Phase == "reveal" then
+			state.Fishing = nil
+		elseif state.Fishing then
 			finish(player, false, "cancel")
 		end
 	end)

@@ -1,11 +1,17 @@
 --!nocheck
--- 낚시 연출 (모든 플레이어 화면에서 보임):
---   던지기 동작 -> 미끼가 구멍으로 날아가 가라앉음 -> 물고기가 다가와 물기 -> (내 것이면 미니게임)
---   -> 성공: 물고기가 구멍 위로 끌려 올라와 머리 위로 휙! / 실패: 물고기가 도망가고 미끼가 올라옴
--- 내가 던졌으면 카메라가 미끼와 물고기를 따라간다.
+-- 낚시 연출 (모든 플레이어 화면에서 보임)
+-- 내가 던졌을 때:
+--   던지기 -> 미끼가 구멍으로 퐁당 -> 화면 암전 -> 물고기 눈(1인칭)으로 미끼를 바라봄 (물속 색)
+--   -> 물고기가 다가오는 동안 타이밍 클릭 3번 (맞힐 때마다 더 가까이)
+--   -> 성공: 암전 후 3인칭, 미끼를 문 물고기가 올라오고 카메라가 따라감
+--            -> 물 밖으로 튀어나와 위에 이름, 아래에 등급 / 돈 -> 다시 내 시점, 물고기가 나에게 쏙 (가방으로)
+--            -> (서버가) 내 수족관 앞으로 이동
+--   -> 실패: 물고기가 도망가고 다시 내 시점
+-- 다른 사람이 던진 것도 물고기가 다가오고, 올라와서 이름이 뜨는 모습이 보인다.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,6 +21,7 @@ local Rarities = require(Shared.Rarities)
 local Layout = require(Shared.Layout)
 local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
+local Fishing = require(Shared.Fishing)
 
 local FishingFx = {}
 
@@ -22,8 +29,13 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local casts = {} -- [thrower] = cast
 local busy = false
-local camFocus = nil -- 카메라가 볼 위치를 돌려주는 함수
+local camFn = nil -- 내 카메라 CFrame 을 돌려주는 함수 (nil 이면 보통 카메라)
+local camFov = nil
 local fxFolder
+local fadeFrame
+local tint
+local defaultFov = 70
+local hc = Layout.HoleCenter
 
 local function easeOut(a)
 	return 1 - (1 - a) * (1 - a)
@@ -78,15 +90,6 @@ local function handAttachment(character)
 	return a
 end
 
-local function headPosition(thrower)
-	local character = thrower and thrower.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		return hrp.Position + Vector3.new(0, 6, 0)
-	end
-	return Layout.HoleCenter + Vector3.new(0, 6, 0)
-end
-
 local function splash(position: Vector3, color: Color3?)
 	local ring = Instance.new("Part")
 	ring.Anchored = true
@@ -106,6 +109,40 @@ local function splash(position: Vector3, color: Color3?)
 	end)
 end
 
+-------------------------------------------------------------------------------
+-- 화면 암전 / 물속 색 / 카메라
+-------------------------------------------------------------------------------
+-- 화면을 검게(1) 또는 원래대로(0). 끝날 때까지 기다린다
+local function fade(to: number, time: number)
+	local tween = TweenService:Create(fadeFrame, TweenInfo.new(time, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 - to })
+	tween:Play()
+	tween.Completed:Wait()
+end
+
+local function setTint(color: Color3?)
+	if color then
+		tint.TintColor = color:Lerp(Color3.fromRGB(120, 180, 255), 0.35)
+		tint.Saturation = -0.1
+		tint.Contrast = 0.1
+		tint.Enabled = true
+	else
+		tint.Enabled = false
+	end
+end
+
+local function releaseCamera()
+	busy = false
+	camFn = nil
+	camFov = nil
+	setTint(nil)
+	camera.CameraType = Enum.CameraType.Custom
+	camera.FieldOfView = defaultFov
+	fadeFrame.BackgroundTransparency = 1
+end
+
+-------------------------------------------------------------------------------
+-- 연출 정리
+-------------------------------------------------------------------------------
 local function disconnect(cast)
 	if cast.Conn then
 		cast.Conn:Disconnect()
@@ -115,18 +152,12 @@ end
 
 local function destroyCast(cast)
 	disconnect(cast)
-	for _, key in { "Bait", "Beam", "A0", "FishModel" } do
+	for _, key in { "Bait", "A0", "FishModel" } do
 		if cast[key] then
 			cast[key]:Destroy()
 			cast[key] = nil
 		end
 	end
-end
-
-local function releaseCamera()
-	busy = false
-	camFocus = nil
-	camera.CameraType = Enum.CameraType.Custom
 end
 
 local function clearCast(thrower)
@@ -157,6 +188,83 @@ local function fishCFrame(pos: Vector3, facing: Vector3)
 	return CFrame.lookAt(pos, pos + facing)
 end
 
+local function setBait(cast, pos: Vector3, rot: CFrame?)
+	if cast.Bait then
+		cast.Bait:PivotTo(CFrame.new(pos) * (rot or CFrame.identity))
+	end
+end
+
+local function baitPos(cast): Vector3
+	return if cast.Bait then cast.Bait:GetPivot().Position else cast.Bottom
+end
+
+-- 구멍(사각 기둥) 안에서 origin 부터 dir 방향으로 벽까지 갈 수 있는 거리
+local function room(origin: Vector3, dir: Vector3): number
+	local lim = Layout.HoleHalf - 1.5
+	local t = math.huge
+	for _, axis in { "X", "Z" } do
+		local d = dir[axis]
+		local o = origin[axis] - hc[axis]
+		if math.abs(d) > 1e-3 then
+			t = math.min(t, ((if d > 0 then lim else -lim) - o) / d)
+		end
+	end
+	return math.max(0, t)
+end
+
+-- 미끼에서 dist 만큼 떨어진, 물고기가 있을 자리 (구멍 밖으로 안 나가게 옆+아래)
+local function approachPos(cast, dist: number): Vector3
+	local bottom = cast.Bottom
+	local h = math.min(dist * 0.75, cast.Room)
+	local v = math.sqrt(math.max(dist * dist - h * h, 0))
+	v = math.min(v, math.max(0, Biomes.MaxDepth + bottom.Y - 1.5))
+	return bottom + cast.Dir * h - Vector3.new(0, v, 0)
+end
+
+-- 물 밖으로 나온 물고기 위/아래 글씨: 위에 이름, 아래에 등급 · 돈
+local function revealLabels(model, fish)
+	local rarity = Rarities.List[fish.Rarity]
+	local root = model.PrimaryPart
+	local _, size = model:GetBoundingBox()
+	local function board(offsetY, height)
+		local bb = Instance.new("BillboardGui")
+		bb.AlwaysOnTop = true
+		bb.LightInfluence = 0
+		bb.MaxDistance = 160
+		bb.Size = UDim2.fromOffset(0, 0)
+		bb.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
+		bb.Parent = root
+		TweenService:Create(bb, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(300, height) }):Play()
+		return bb
+	end
+	local function text(bb, str, color, rich)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromScale(1, 1)
+		l.Font = Enum.Font.FredokaOne
+		l.TextScaled = true
+		l.RichText = rich == true
+		l.Text = str
+		l.TextColor3 = color
+		l.TextStrokeColor3 = Color3.fromRGB(10, 12, 20)
+		l.TextStrokeTransparency = 0
+		l.Parent = bb
+		return l
+	end
+	local top = board(size.Y / 2 + 2.2, 54)
+	local nameLabel = text(top, fish.Name, rarity.Color)
+	local bottomBoard = board(-(size.Y / 2 + 1.8), 40)
+	text(bottomBoard, string.format('<font color="#%s">%s</font>  <font color="#96FFAA">💵 %s/초</font>', rarity.Color:ToHex(), rarity.Name, Format.Number(fish.Income)), Color3.new(1, 1, 1), true)
+	if rarity.Rainbow then
+		task.spawn(function()
+			while nameLabel.Parent do
+				nameLabel.TextColor3 = Rarities.ColorOf(fish.Rarity, os.clock())
+				task.wait()
+			end
+		end)
+	end
+end
+
 -------------------------------------------------------------------------------
 -- 이벤트
 -------------------------------------------------------------------------------
@@ -167,11 +275,16 @@ local function onBaitFx(info)
 	end
 	clearCast(thrower)
 	local isMine = thrower == player
-	local cast = { Token = info.Token, Info = info, Bottom = info.Bottom }
+	local bottom = info.Bottom
+	local dir = Vector3.new(hc.X - bottom.X, 0, hc.Z - bottom.Z)
+	if dir.Magnitude < 1 then
+		dir = Vector3.new(1, 0, 0)
+	end
+	dir = dir.Unit
+	local cast = { Token = info.Token, Info = info, Bottom = bottom, Dir = dir, Room = room(bottom, dir), Depth = info.Depth }
 	casts[thrower] = cast
 	if isMine then
 		busy = true
-		FishingFx.SetStatus(string.format("🎣 미끼가 내려가는 중... %dm (%s)", math.floor(info.Depth), info.BiomeName))
 	end
 
 	task.spawn(playThrowMotion, thrower.Character)
@@ -181,11 +294,11 @@ local function onBaitFx(info)
 	end
 
 	local bait = FishModel.BuildBait(info.BaitId)
-	bait.CFrame = CFrame.new(info.Start)
+	bait:PivotTo(CFrame.new(info.Start))
 	bait.Parent = fxFolder
 	cast.Bait = bait
 	local a1 = Instance.new("Attachment")
-	a1.Parent = bait
+	a1.Parent = bait.PrimaryPart
 	cast.A0 = handAttachment(thrower.Character)
 	if cast.A0 then
 		local beam = Instance.new("Beam")
@@ -201,13 +314,15 @@ local function onBaitFx(info)
 		cast.Beam = beam
 	end
 
-	local start, surface, bottom = info.Start, info.Surface, info.Bottom
+	local start, surface = info.Start, info.Surface
 	local flight = info.FlightTime
 	local sink = info.SinkTime
 	local splashed = false
 	if isMine then
-		camFocus = function()
-			return bait.Position
+		-- 미끼가 날아가는 동안은 구멍 쪽을 바라봄
+		camFn = function()
+			local p = baitPos(cast)
+			return CFrame.lookAt(hc + Vector3.new(0, 26, Layout.ZoneHalf + 12), p)
 		end
 	end
 	run(cast, function(t)
@@ -219,24 +334,39 @@ local function onBaitFx(info)
 			if not splashed then
 				splashed = true
 				splash(surface + Vector3.new(0, 0.3, 0))
+				if isMine then
+					-- 퐁당! -> 암전 -> 물고기 눈으로
+					task.spawn(function()
+						fade(1, 0.3)
+						if casts[thrower] ~= cast then
+							return
+						end
+						local biome = Biomes.ForDepth(info.Depth)
+						setTint(biome and biome.Tint)
+						cast.PovDist = 18
+						camFov = 80
+						camFn = function(now)
+							local eye = approachPos(cast, cast.PovDist)
+							local sway = Vector3.new(math.sin(now * 1.3) * 0.35, math.sin(now * 1.9) * 0.25, math.cos(now * 1.1) * 0.35)
+							return CFrame.lookAt(eye + sway, baitPos(cast)) * CFrame.Angles(0, 0, math.sin(now * 0.9) * 0.06)
+						end
+						fade(0, 0.45)
+					end)
+				end
 			end
 			local a = easeOut((t - flight) / sink)
 			pos = surface:Lerp(bottom, a) + Vector3.new(math.sin(t * 5) * 0.4, 0, 0)
 		else
 			pos = bottom + Vector3.new(0, math.sin(t * 2) * 0.3, 0)
-			if isMine and not cast.Waiting then
-				cast.Waiting = true
-				FishingFx.SetStatus("🎣 물고기를 기다리는 중...")
-			end
 		end
-		bait.CFrame = CFrame.new(pos) * CFrame.Angles(t * 3, t * 2, 0)
+		setBait(cast, pos, CFrame.Angles(0, t * 1.5, math.sin(t * 3) * 0.3))
 	end)
 end
 
 local function onBite(info)
 	local thrower = info.Thrower
 	local cast = casts[thrower]
-	if not cast or cast.Token ~= info.Token then
+	if not cast or cast.Token ~= info.Token or not cast.Bait then
 		return
 	end
 	local fish = Biomes.GetFish(info.FishId)
@@ -244,54 +374,200 @@ local function onBite(info)
 		return
 	end
 	local isMine = thrower == player
-	local bottom = info.BaitPos
-	if not cast.Bait then
-		return
-	end
-	local model = FishModel.Build(fish, true)
-	local label = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Label")
-	if label then
-		label.Enabled = false
-	end
-	model.Parent = fxFolder
-	cast.FishModel = model
+	local bottom = cast.Bottom
 	cast.Fish = fish
-
-	-- 구멍 가운데 쪽에서 다가와서 문다
-	local dir = Vector3.new(Layout.HoleCenter.X - bottom.X, 0, Layout.HoleCenter.Z - bottom.Z)
-	if dir.Magnitude < 1 then
-		dir = Vector3.new(1, 0, 0)
+	local model = FishModel.Build(fish, false)
+	cast.FishModel = model
+	local _, size = model:GetBoundingBox()
+	cast.Mouth = math.max(size.Z, size.X) * 0.5
+	if not isMine then
+		model.Parent = fxFolder -- 내 것은 물고기 눈으로 보니까 모델은 숨김 (성공하면 보여줌)
 	end
-	dir = dir.Unit
-	local mouthOffset = 1.6 * fish.Scale
-	local holdPos = bottom + dir * mouthOffset
-	local startPos = bottom + dir * 9 + Vector3.new(0, -6, 0)
-	cast.HoldPos = holdPos
-	cast.Dir = dir
 
 	if isMine then
-		FishingFx.SetStatus("")
-		FishingFx.BigText("❗ 물었다! 줄을 당겨요!", Rarities.List[fish.Rarity].Color)
-		camFocus = function()
-			return bottom
-		end
-		FishingFx.Minigame.Start(fish, function(success)
+		-- 맞힐 때마다 더 가까이 (18 -> 13 -> 8 -> 바로 앞)
+		local targets = { 13, 8, 3 }
+		cast.PovDist = cast.PovDist or 18
+		cast.PovTarget = 15.5
+		FishingFx.Minigame.Start(fish, function(hits)
+			cast.PovTarget = targets[hits] or 3
+		end, function(success)
 			Remotes.Get("ReelResult"):FireServer(info.Token, success)
 		end)
 	end
 
+	run(cast, function(t, dt)
+		if isMine then
+			-- 천천히 다가오기 (1인칭)
+			cast.PovDist += (cast.PovTarget - cast.PovDist) * math.min(1, dt * 4)
+		end
+		-- 다른 사람 화면: 물고기가 천천히 다가와 미끼 앞에서 파닥파닥
+		local dist = math.max(cast.Mouth + 0.6, 14 - t * 3.5)
+		local pos = approachPos(cast, dist) + Vector3.new(math.sin(t * 7) * 0.3, math.sin(t * 9) * 0.25, 0)
+		model:PivotTo(fishCFrame(pos, bottom - pos) * CFrame.Angles(0, math.sin(t * 10) * 0.25, 0))
+		setBait(cast, bottom + Vector3.new(0, math.sin(t * 2) * 0.3, 0))
+	end)
+end
+
+-- 낚기 성공: 미끼를 문 물고기가 올라와서 물 밖으로 -> 이름/등급/돈 -> 던진 사람에게 쏙
+local function playSuccess(thrower, cast, fish, isMine)
+	local model = cast.FishModel
+	local rarity = Rarities.List[fish.Rarity]
+	local R = Fishing.Reveal
+	local depth = cast.Depth or -cast.Bottom.Y
+	local surface = Vector3.new(cast.Bottom.X, -1.5, cast.Bottom.Z)
+	local rise = Fishing.RiseTime(depth)
+	local _, size = model:GetBoundingBox()
+	local longest = math.max(size.X, size.Y, size.Z)
+	local showPos = surface + Vector3.new(0, 5 + size.Y / 2, 0)
+	local hrp = thrower.Character and thrower.Character:FindFirstChild("HumanoidRootPart")
+	local toThrower = if hrp then Vector3.new(hrp.Position.X - showPos.X, 0, hrp.Position.Z - showPos.Z) else Vector3.new(0, 0, 1)
+	toThrower = if toThrower.Magnitude > 0.1 then toThrower.Unit else Vector3.new(0, 0, 1)
+	local from = cast.Bottom - Vector3.new(0, cast.Mouth, 0)
+	casts[thrower] = nil -- 다음 미끼를 던져도 이 연출은 끝까지 보여준다
+
+	if isMine then
+		fade(1, R.Fade)
+		setTint(nil)
+		camFov = defaultFov
+	else
+		task.wait(R.Fade)
+	end
+	if not model.Parent then
+		model.Parent = fxFolder
+	end
+	if cast.Beam then
+		cast.Beam.Parent = nil
+	end
+
+	local sideDir = Vector3.new(-cast.Dir.Z, 0, cast.Dir.X)
+	local camSide = math.min(room(cast.Bottom, -cast.Dir), Layout.HoleHalf) * 0.9
+	local phase = "rise"
+	local splashed = false
+	local fishPos = from
+	if isMine then
+		camFn = function()
+			if phase == "rise" then
+				-- 3인칭: 물고기 옆 살짝 위에서 따라 올라감
+				local eye = Vector3.new(fishPos.X, fishPos.Y + 5, fishPos.Z) - cast.Dir * camSide + sideDir * 1.5
+				return CFrame.lookAt(eye, fishPos)
+			end
+			-- 물 밖: 던진 사람 쪽에서 물고기를 바라봄
+			local d = math.max(12, longest * 2.4)
+			return CFrame.lookAt(showPos + toThrower * d + Vector3.new(0, 2.5, 0), fishPos)
+		end
+		task.delay(0.05, fade, 0, 0.35)
+	end
+
+	local tJump = rise
+	local tShow = tJump + R.Jump
+	local tFly = tShow + R.Show
+	local tEnd = tFly + R.Fly
 	run(cast, function(t)
-		local pos
-		if t < 0.7 then
-			pos = startPos:Lerp(holdPos, easeOut(t / 0.7))
-			model:PivotTo(fishCFrame(pos, bottom - pos))
-			cast.Bait.CFrame = CFrame.new(bottom)
+		if t < tJump then
+			-- 미끼를 물고 위로
+			local a = easeOut(t / rise)
+			fishPos = from:Lerp(surface, a)
+			model:PivotTo(fishCFrame(fishPos, Vector3.new(0, 1, 0) - cast.Dir * 0.3) * CFrame.Angles(0, 0, math.sin(t * 18) * 0.35))
+			setBait(cast, fishPos + Vector3.new(0, cast.Mouth, 0))
+		elseif t < tShow then
+			-- 물 밖으로 휙!
+			if not splashed then
+				splashed = true
+				phase = "air"
+				splash(surface + Vector3.new(0, 0.3, 0), rarity.Color)
+				if cast.Bait then
+					cast.Bait:Destroy()
+					cast.Bait = nil
+				end
+			end
+			local a = (t - tJump) / R.Jump
+			fishPos = surface:Lerp(showPos, easeOut(a)) + Vector3.new(0, 5 * a * (1 - a), 0)
+			model:PivotTo(CFrame.new(fishPos) * CFrame.Angles(0, a * math.pi * 2, 0) * CFrame.Angles(a * math.pi * 2, 0, 0))
+		elseif t < tFly then
+			-- 위에 이름, 아래에 등급 / 돈
+			if not cast.Revealed then
+				cast.Revealed = true
+				revealLabels(model, fish)
+			end
+			fishPos = showPos + Vector3.new(0, math.sin(t * 3) * 0.3, 0)
+			model:PivotTo(CFrame.lookAt(fishPos, fishPos + toThrower) * CFrame.Angles(0, math.rad(90) + math.sin(t * 1.5) * 0.5, 0))
+		elseif t < tEnd then
+			-- 다시 내 시점, 물고기가 나에게 쏙
+			if not cast.Flying then
+				cast.Flying = true
+				if model.PrimaryPart then
+					for _, bb in model.PrimaryPart:GetChildren() do
+						if bb:IsA("BillboardGui") then
+							bb:Destroy()
+						end
+					end
+				end
+				if isMine then
+					camFn = nil
+					camera.CameraType = Enum.CameraType.Custom
+				end
+			end
+			local a = (t - tFly) / R.Fly
+			local target = thrower.Character and thrower.Character:FindFirstChild("HumanoidRootPart")
+			local goal = if target then target.Position else showPos
+			fishPos = showPos:Lerp(goal, a * a) + Vector3.new(0, 4 * a * (1 - a), 0)
+			model:ScaleTo(math.max(0.05, 1 - a * a))
+			model:PivotTo(CFrame.new(fishPos) * CFrame.Angles(0, t * 8, 0))
 		else
-			-- 파닥파닥 (줄을 당기는 동안)
-			local wiggle = math.sin(t * 16) * 0.35
-			pos = holdPos + Vector3.new(math.sin(t * 7) * 0.5, math.sin(t * 9) * 0.4, 0)
-			model:PivotTo(fishCFrame(pos, -dir) * CFrame.Angles(0, wiggle, 0))
-			cast.Bait.CFrame = CFrame.new(pos - dir * mouthOffset)
+			destroyCast(cast)
+			if isMine then
+				-- 서버가 내 수족관 앞으로 보내는 동안 살짝 암전
+				task.spawn(function()
+					fade(1, 0.15)
+					task.wait(0.45)
+					releaseCamera()
+					fadeFrame.BackgroundTransparency = 0
+					fade(0, 0.35)
+				end)
+			end
+		end
+	end)
+end
+
+-- 놓침: 물고기가 도망가고 미끼가 올라옴
+local function playFail(thrower, cast, isMine, info)
+	local model = cast.FishModel
+	local surface = Vector3.new(cast.Bottom.X, -1.5, cast.Bottom.Z)
+	if isMine then
+		if info.Reason == "full" then
+			FishingFx.BigText("🎒 가방이 꽉 찼어요!", Color3.fromRGB(235, 70, 80))
+		else
+			FishingFx.BigText("💨", Color3.fromRGB(190, 195, 220))
+		end
+		task.spawn(function()
+			fade(1, 0.3)
+			if casts[thrower] == cast or casts[thrower] == nil then
+				releaseCamera()
+				busy = true -- 미끼가 다 올라올 때까지
+			end
+			fade(0, 0.35)
+		end)
+	end
+	local fishFrom = model and model:GetPivot().Position
+	local baitFrom = baitPos(cast)
+	local reel = math.clamp(cast.Depth / 250, 0.6, 2)
+	local away = -cast.Dir
+	run(cast, function(t)
+		if model and model.Parent then
+			local a = math.clamp(t / 0.8, 0, 1)
+			if a < 1 then
+				local pos = fishFrom + away * 4 * a + Vector3.new(0, -12 * a, 0)
+				model:PivotTo(fishCFrame(pos, away + Vector3.new(0, -1, 0)))
+			else
+				model:Destroy()
+				cast.FishModel = nil
+			end
+		end
+		local b = math.clamp(t / reel, 0, 1)
+		setBait(cast, baitFrom:Lerp(surface, easeOut(b)))
+		if b >= 1 then
+			clearCast(thrower)
 		end
 	end)
 end
@@ -302,117 +578,19 @@ local function onFishResult(info)
 	local isMine = thrower == player
 	if isMine then
 		FishingFx.Minigame.Cancel()
-		FishingFx.SetStatus("")
 	end
 	if not cast or cast.Token ~= info.Token then
 		return
 	end
 	local fish = Biomes.GetFish(info.FishId)
-	local model = cast.FishModel
-	local bait = cast.Bait
-
-	if info.Reason == "cancel" or not bait then
+	if info.Reason == "cancel" or not cast.Bait then
 		clearCast(thrower)
 		return
 	end
-
-	local surface = Vector3.new(info.BaitPos.X, -1.5, info.BaitPos.Z)
-	local depth = -info.BaitPos.Y
-
-	if info.Success and model and fish then
-		local rarity = Rarities.List[fish.Rarity]
-		if isMine then
-			FishingFx.BigText(string.format("🎉 [%s] %s 낚았다!", rarity.Name, fish.Name), rarity.Color)
-			camFocus = function()
-				return model:GetPivot().Position
-			end
-		end
-		local from = model:GetPivot().Position
-		local rise = math.clamp(depth / 120, 0.8, 4)
-		local jump = 0.7
-		local hover = 1.1
-		local headPos = headPosition(thrower)
-		local splashed = false
-		local label = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Label")
-		casts[thrower] = nil -- 다음 미끼를 던져도 이 연출은 끝까지 보여준다
-		local released = false
-		run(cast, function(t)
-			if t < rise then
-				-- 구멍 위로 끌려 올라오기
-				local a = easeOut(t / rise)
-				local pos = from:Lerp(surface, a)
-				local facing = (Vector3.new(0, 1, 0) + cast.Dir * -0.35)
-				model:PivotTo(fishCFrame(pos, facing) * CFrame.Angles(0, 0, math.sin(t * 18) * 0.4))
-				bait.CFrame = CFrame.new(pos + facing.Unit * 1.6 * fish.Scale)
-			elseif t < rise + jump then
-				-- 물 밖으로 휙! 머리 위로
-				if not splashed then
-					splashed = true
-					splash(surface + Vector3.new(0, 0.3, 0), rarity.Color)
-					if cast.Beam then
-						cast.Beam:Destroy()
-						cast.Beam = nil
-					end
-					bait.Transparency = 1
-					if label then
-						label.Enabled = true
-					end
-				end
-				local a = (t - rise) / jump
-				local pos = surface:Lerp(headPos, a) + Vector3.new(0, 14 * a * (1 - a), 0)
-				model:PivotTo(CFrame.new(pos) * CFrame.Angles(a * math.pi * 2, a * math.pi * 4, 0))
-			elseif t < rise + jump + hover then
-				-- 머리 위에서 빙글빙글 자랑
-				local pos = headPosition(thrower) + Vector3.new(0, math.sin(t * 4) * 0.3, 0)
-				model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, t * 3, 0))
-			else
-				-- 쏙 (가방으로)
-				local a = math.clamp((t - rise - jump - hover) / 0.3, 0, 1)
-				if a >= 1 then
-					destroyCast(cast)
-					return
-				end
-				local pos = headPosition(thrower):Lerp(headPosition(thrower) - Vector3.new(0, 4, 0), a)
-				model:ScaleTo(math.max(0.05, 1 - a))
-				model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, t * 6, 0))
-			end
-			if isMine and not released and t >= rise + 0.2 then
-				released = true
-				releaseCamera() -- 다음 미끼를 던질 수 있게 (연출은 계속)
-			end
-		end)
+	if info.Success and cast.FishModel and fish then
+		task.spawn(playSuccess, thrower, cast, fish, isMine)
 	else
-		if isMine then
-			if info.Reason == "full" then
-				FishingFx.BigText("🎒 가방이 꽉 찼어요!", Color3.fromRGB(235, 70, 80))
-			else
-				FishingFx.BigText("💨 놓쳤어요...", Color3.fromRGB(190, 195, 220))
-			end
-			camFocus = function()
-				return bait.Position
-			end
-		end
-		local fishFrom = model and model:GetPivot().Position
-		local baitFrom = bait.Position
-		local reel = math.clamp(depth / 250, 0.5, 2)
-		local away = (cast.Dir or Vector3.new(1, 0, 0))
-		run(cast, function(t)
-			if model then
-				local a = math.clamp(t / 0.8, 0, 1)
-				if a < 1 then
-					local pos = fishFrom + away * 6 * a + Vector3.new(0, -10 * a, 0)
-					model:PivotTo(fishCFrame(pos, away + Vector3.new(0, -1, 0)))
-				elseif model.Parent then
-					model:Destroy()
-					cast.FishModel = nil
-				end
-			end
-			local b = math.clamp(t / reel, 0, 1)
-			bait.CFrame = CFrame.new(baitFrom:Lerp(surface, easeOut(b)))
-			if b >= 1 then
-				clearCast(thrower)
-			end
-		end)
+		playFail(thrower, cast, isMine, info)
 	end
 end
 
@@ -423,12 +601,33 @@ end
 
 function FishingFx.Start(ctx)
 	FishingFx.Minigame = ctx.Minigame
-	FishingFx.SetStatus = ctx.SetStatus
 	FishingFx.BigText = ctx.BigText
 
 	fxFolder = Instance.new("Folder")
 	fxFolder.Name = "FishingFx"
 	fxFolder.Parent = workspace
+
+	-- 암전용 검은 화면 (UI 보다 위)
+	local fadeGui = Instance.new("ScreenGui")
+	fadeGui.Name = "FishingFade"
+	fadeGui.IgnoreGuiInset = true
+	fadeGui.ResetOnSpawn = false
+	fadeGui.DisplayOrder = 50
+	fadeGui.Parent = player:WaitForChild("PlayerGui")
+	fadeFrame = Instance.new("Frame")
+	fadeFrame.Size = UDim2.fromScale(1, 1)
+	fadeFrame.BackgroundColor3 = Color3.new(0, 0, 0)
+	fadeFrame.BackgroundTransparency = 1
+	fadeFrame.BorderSizePixel = 0
+	fadeFrame.Parent = fadeGui
+
+	-- 물고기 시점일 때 물속 색
+	tint = Instance.new("ColorCorrectionEffect")
+	tint.Name = "FishPovTint"
+	tint.Enabled = false
+	tint.Parent = Lighting
+
+	defaultFov = camera.FieldOfView
 
 	Remotes.Get("BaitFx").OnClientEvent:Connect(onBaitFx)
 	Remotes.Get("Bite").OnClientEvent:Connect(onBite)
@@ -437,29 +636,24 @@ function FishingFx.Start(ctx)
 	Players.PlayerRemoving:Connect(function(p)
 		clearCast(p)
 	end)
+	player.CharacterAdded:Connect(function()
+		releaseCamera()
+	end)
 
-	-- 내 카메라가 미끼/물고기를 따라감
-	local hc = Layout.HoleCenter
-	RunService.RenderStepped:Connect(function(dt)
-		if not camFocus then
+	RunService.RenderStepped:Connect(function()
+		if not camFn then
 			return
 		end
-		local ok, p = pcall(camFocus)
-		if not ok or typeof(p) ~= "Vector3" then
+		local ok, cf = pcall(camFn, os.clock())
+		if not ok or typeof(cf) ~= "CFrame" then
 			return
 		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		local desired
-		if p.Y < -1 then
-			-- 구멍 안: 위쪽에서 내려다봄
-			desired = CFrame.lookAt(Vector3.new(hc.X + (p.X - hc.X) * 0.3, p.Y + 13, hc.Z + Layout.HoleHalf - 1.5), p)
-		else
-			desired = CFrame.lookAt(hc + Vector3.new(0, 26, Layout.ZoneHalf + 12), p)
+		camera.CFrame = cf
+		if camFov then
+			camera.FieldOfView = camFov
 		end
-		camera.CFrame = camera.CFrame:Lerp(desired, math.min(1, dt * 5))
 	end)
-
-	local _ = Format
 end
 
 return FishingFx

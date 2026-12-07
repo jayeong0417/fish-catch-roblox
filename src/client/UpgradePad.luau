@@ -20,21 +20,19 @@ function UpgradePad.new(gui, Kit)
 	local self = {}
 	local data = nil
 
+	-- 업그레이드 버튼만 (다음 단계 이름, 경험치 같은 설명은 없음)
 	local card = Kit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = UDim2.fromOffset(400, 150),
-		BackgroundColor3 = T.Panel,
+		Position = UDim2.new(0.5, 0, 1, -40),
+		Size = UDim2.fromOffset(300, 70),
+		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = gui,
 	})
-	Kit.brick(card, 18)
 	Kit.autoScale(card)
-	local title = Kit.label(card, "", { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -32, 0, 28), TextColor3 = T.Yellow })
-	local info = Kit.label(card, "", { Position = UDim2.fromOffset(16, 42), Size = UDim2.new(1, -32, 0, 24), TextColor3 = T.Sub })
 	local button = Kit.button(card, "", T.Green, function()
 		Remotes.Get("UpgradeGym"):FireServer()
-	end, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 80), Size = UDim2.fromOffset(260, 54) })
+	end, { Size = UDim2.fromScale(1, 1) })
 
 	local function myPad()
 		for _, pad in CollectionService:GetTagged("UpgradePad") do
@@ -50,19 +48,13 @@ function UpgradePad.new(gui, Kit)
 		if not data then
 			return
 		end
-		local level = data.GymLevel
-		local current = Gym.Levels[level]
-		local nextLevel = Gym.Levels[level + 1]
+		local nextLevel = Gym.Levels[data.GymLevel + 1]
 		if nextLevel then
-			title.Text = string.format("%s → %s", current.Name, nextLevel.Name)
-			info.Text = string.format("경험치 +%s/초 → +%s/초  (%d/%d단계)", Format.Number(current.Gain), Format.Number(nextLevel.Gain), level, Gym.MaxLevel)
 			button.Text = "업그레이드  💵 " .. Format.Number(nextLevel.Cost)
 			button.BackgroundColor3 = if data.Cash >= nextLevel.Cost then T.Green else T.Gray
 			button.Active = true
 		else
-			title.Text = "🏆 " .. current.Name
-			info.Text = string.format("경험치 +%s/초  ·  최고 단계예요!", Format.Number(current.Gain))
-			button.Text = "최고 단계"
+			button.Text = "MAX"
 			button.BackgroundColor3 = T.Gray
 			button.Active = false
 		end

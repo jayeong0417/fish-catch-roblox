@@ -1,5 +1,5 @@
 --!nocheck
--- 펫 창 (화면 오른쪽 "펫" 버튼): 수족관 안 물고기 명단 + 최고 펫 장착
+-- 펫 창 (화면 오른쪽 "펫" 버튼): 수족관 안 물고기를 3D 카드로 + 최고 펫 장착
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Biomes = require(Shared.Biomes)
@@ -9,8 +9,9 @@ local Remotes = require(Shared.Remotes)
 
 return function(ctx)
 	local Kit = ctx.Kit
+	local FishView = ctx.FishView
 	local T = Kit.Theme
-	local frame, content = Kit.panel(ctx.Gui, "🐠 펫", 560, 540)
+	local frame, content = Kit.panel(ctx.Gui, "🐠 펫", 640, 560)
 	local panel = { Frame = frame }
 
 	function panel.Refresh()
@@ -20,30 +21,39 @@ return function(ctx)
 		end
 		local scroll = content.CanvasPosition
 		Kit.clear(content)
-		frame.Title.Text = string.format("🐠 수족관 (%d/%d칸)", #data.Tank, data.Computed.Slots)
+		frame.Title.Text = string.format("🐠 수족관  %d / %d", #data.Tank, data.Computed.Slots)
 
 		local top = Kit.row(content, 64, 0)
-		Kit.label(top, "💰 1초에 " .. Format.Number(data.Computed.IncomePerSecond) .. " 벌어요", { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -230, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow })
+		Kit.label(top, "💵 " .. Format.Number(data.Computed.IncomePerSecond) .. "/초", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -240, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow })
 		Kit.button(top, "⭐ 최고 펫 장착", T.Orange, function()
 			Remotes.Get("EquipBest"):FireServer()
 		end, { Size = UDim2.fromOffset(200, 48), Position = UDim2.new(1, -210, 0, 8) })
 
-		if #data.Tank == 0 then
-			Kit.label(content, "수족관이 비었어요. 가방에서 물고기를 꺼내 내 수족관을 클릭하거나, '최고 펫 장착' 을 눌러보세요!", { TextColor3 = T.Sub, Size = UDim2.new(1, 0, 0, 70), TextWrapped = true, LayoutOrder = 1 })
-		end
-
+		local grid = Kit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1, Parent = content })
+		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(140, 166), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 		for i, uid in data.Tank do
-			local animal = Biomes.GetFish(data.Fish[uid])
-			if animal then
-				local rarity = Rarities.List[animal.Rarity]
-				local r = Kit.row(content, 64, i + 1)
-				Kit.swatch(r, animal.Color)
-				Kit.label(r, animal.Name .. "  [" .. rarity.Name .. "]", { Position = UDim2.fromOffset(64, 6), Size = UDim2.new(1, -190, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = rarity.Color })
-				Kit.label(r, string.format("%s · 💰%s/초", animal.BiomeName, Format.Number(animal.Income)), { Position = UDim2.fromOffset(64, 34), Size = UDim2.new(1, -190, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Sub })
-				Kit.button(r, "빼기", T.Red, function()
+			local fish = Biomes.GetFish(data.Fish[uid])
+			if fish then
+				local rarity = Rarities.List[fish.Rarity]
+				local card = Kit.new("Frame", { BackgroundColor3 = T.Row, LayoutOrder = i, Parent = grid })
+				Kit.corner(card, 6)
+				Kit.new("UIStroke", { Color = rarity.Color, Thickness = 3, Parent = card })
+				FishView.Fish(card, fish, { Position = UDim2.fromOffset(6, 4), Size = UDim2.new(1, -12, 0, 76) })
+				local name = Kit.label(card, fish.Name, { Position = UDim2.fromOffset(4, 82), Size = UDim2.new(1, -8, 0, 20), TextColor3 = rarity.Color })
+				name:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 17
+				local sub = Kit.label(card, rarity.Name .. " · 💵" .. Format.Number(fish.Income) .. "/초", { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub })
+				sub:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
+				Kit.button(card, "빼기", T.Red, function()
 					Remotes.Get("RemoveFromTank"):FireServer(uid)
-				end, { Size = UDim2.fromOffset(100, 44), Position = UDim2.new(1, -110, 0, 10) })
+				end, { Size = UDim2.new(1, -12, 0, 34), Position = UDim2.fromOffset(6, 124) })
 			end
+		end
+		-- 빈 칸 (몇 칸 더 넣을 수 있는지)
+		for i = #data.Tank + 1, data.Computed.Slots do
+			local card = Kit.new("Frame", { BackgroundColor3 = T.Row, BackgroundTransparency = 0.5, LayoutOrder = i, Parent = grid })
+			Kit.corner(card, 6)
+			Kit.new("UIStroke", { Color = Kit.Darker(T.Row, 0.5), Thickness = 2, Transparency = 0.3, Parent = card })
+			Kit.label(card, "+", { Size = UDim2.fromScale(1, 1), TextColor3 = T.Sub, TextTransparency = 0.4 })
 		end
 		content.CanvasPosition = scroll
 	end

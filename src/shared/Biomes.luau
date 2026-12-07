@@ -113,25 +113,61 @@ Biomes.List = {
 Biomes.MaxDepth = Biomes.List[#Biomes.List].End
 
 -- 이름으로 모양 정하기 (FishModel 에서 사용)
+local KIND_OVERRIDE = {
+	["심연의 눈"] = "eye",
+	["불사조 물고기"] = "phoenix",
+	["해초 정령"] = "spirit",
+	["빛의 정령고기"] = "spirit",
+	["산호 수호자"] = "guardian",
+	["녹슨 갑옷고기"] = "guardian",
+	["물방울고기"] = "puffer",
+	["곰치"] = "eel",
+	["귀신고기"] = "angler",
+	["오로라 범고래"] = "whale",
+}
 local function kindOf(name: string): string
+	if KIND_OVERRIDE[name] then
+		return KIND_OVERRIDE[name]
+	end
 	local function has(word)
 		return string.find(name, word, 1, true) ~= nil
 	end
-	if has("해파리") then
+	if has("리바이어던") then
+		return "leviathan"
+	elseif has("크라켄") or has("대왕문어") or has("대왕오징어") then
+		return "kraken"
+	elseif has("해파리") then
 		return "jelly"
-	elseif has("문어") or has("오징어") or has("크라켄") then
+	elseif has("문어") or has("오징어") then
 		return "octo"
 	elseif has("거북") then
 		return "turtle"
 	elseif has("가오리") then
 		return "ray"
+	elseif has("상어") then
+		return "shark"
+	elseif has("고래") then
+		return "whale"
+	elseif has("아귀") then
+		return "angler"
+	elseif has("황새치") then
+		return "swordfish"
+	elseif has("복어") then
+		return "puffer"
+	elseif has("해마") then
+		return "seahorse"
 	elseif string.sub(name, -3) == "게" then
 		return "crab"
-	elseif has("장어") or has("갈치") or has("바다뱀") or has("해룡") or has("용") or has("리바이어던") then
+	elseif has("해룡") or has("룡") or has("용") then
+		return "dragon"
+	elseif has("장어") or has("갈치") or has("바다뱀") then
 		return "eel"
 	end
 	return "fish"
 end
+
+-- 큰 몸집 종류
+local BIG = { whale = 1.7, leviathan = 1.6, kraken = 1.6, dragon = 1.4, shark = 1.3, angler = 1.1 }
 
 -- 물고기 전체 목록 만들기
 Biomes.FishById = {} -- [fishId] = fish
@@ -144,17 +180,18 @@ for biomeIndex, biome in Biomes.List do
 		local rarity = Rarities.List[rarityIndex]
 		local id = biome.Id .. "_" .. rarityIndex
 		local name = entry[1]
-		local big = string.find(name, "고래", 1, true) or string.find(name, "상어", 1, true) or string.find(name, "리바이어던", 1, true)
+		local kind = kindOf(name)
 		local fish = {
 			Id = id,
 			Name = name,
 			Color = entry[2],
-			Kind = kindOf(name),
+			Kind = kind,
 			Biome = biomeIndex,
 			BiomeName = biome.Name,
 			Rarity = rarityIndex,
 			Income = math.max(1, math.floor(biome.IncomeBase * rarity.Income + 0.5)),
-			Scale = (1 + (rarityIndex - 1) * 0.08 + (biomeIndex - 1) * 0.04) * (if big then 1.35 else 1),
+			-- 깊은 곳, 좋은 등급일수록 크다
+			Scale = (1 + (rarityIndex - 1) * 0.09 + (biomeIndex - 1) * 0.13) * (BIG[kind] or 1),
 		}
 		Biomes.FishById[id] = fish
 		table.insert(Biomes.FishList, fish)

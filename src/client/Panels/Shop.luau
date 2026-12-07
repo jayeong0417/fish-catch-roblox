@@ -17,6 +17,7 @@ return function(ctx)
 	local TAB_NAMES = { "미끼", "수족관", "로벅스" }
 
 	local panel = { Frame = frame }
+	local baitScroll = Vector2.zero
 
 	local function infoRow(order, title, sub, color)
 		local r = Kit.row(content, 64, order)
@@ -26,23 +27,50 @@ return function(ctx)
 		return r
 	end
 
+	-- 미끼: 가로로 줄지은 3D 카드 (옆으로 스크롤)
 	local function buildBaits(data)
-		Kit.label(content, "한 번 사면 무한! 비싼 미끼일수록 좋은 물고기가 잘 물어요.", { TextColor3 = T.Sub, LayoutOrder = 0 })
+		local strip = Kit.new("ScrollingFrame", {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 292),
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.X,
+			ScrollingDirection = Enum.ScrollingDirection.X,
+			ScrollBarThickness = 8,
+			LayoutOrder = 1,
+			Parent = content,
+		})
+		Kit.list(strip, 12, true)
+		Kit.new("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = strip })
+		task.defer(function()
+			strip.CanvasPosition = baitScroll
+		end)
+		strip:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			baitScroll = strip.CanvasPosition
+		end)
 		for i, bait in Baits.List do
 			local owned = Baits.Owns(data, bait.Id)
+			local equipped = data.EquippedBait == bait.Id
 			local tier = Rarities.List[bait.Tier]
-			local sub = string.format("행운 x%s · %s", tostring(bait.Luck), if owned then "보유 중 (무한)" else "한 번 사면 무한")
-			local r = infoRow(i, bait.Name .. "  [" .. tier.Name .. "]", sub, bait.Color)
-			r:FindFirstChildOfClass("TextLabel").TextColor3 = tier.Color
+			local card = Kit.new("Frame", { Size = UDim2.fromOffset(150, 262), BackgroundColor3 = if equipped then Kit.Darker(T.Yellow, 0.35) else T.Row, LayoutOrder = i, Parent = strip })
+			Kit.corner(card, 8)
+			Kit.new("UIStroke", { Color = tier.Color, Thickness = if equipped then 4 else 3, Parent = card })
+			local holder = Kit.new("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 120), BackgroundColor3 = tier.Color:Lerp(Color3.fromRGB(15, 25, 40), 0.75), Parent = card })
+			Kit.corner(holder, 6)
+			ctx.FishView.Bait(holder, bait.Id, { Size = UDim2.fromScale(1, 1) })
+			local name = Kit.label(card, bait.Name, { Position = UDim2.fromOffset(4, 134), Size = UDim2.new(1, -8, 0, 24), TextColor3 = tier.Color, TextStrokeTransparency = 0.2 })
+			name:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 20
+			local luck = Kit.label(card, "🍀 x" .. tostring(bait.Luck), { Position = UDim2.fromOffset(4, 160), Size = UDim2.new(1, -8, 0, 22) })
+			luck:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 18
+			local props = { Size = UDim2.new(1, -16, 0, 50), Position = UDim2.new(0, 8, 1, -60) }
 			if owned then
-				local equipped = data.EquippedBait == bait.Id
-				Kit.button(r, if equipped then "장착됨" else "장착", if equipped then T.Yellow else T.Blue, function()
+				Kit.button(card, if equipped then "✔ 장착됨" else "장착", if equipped then T.Yellow else T.Blue, function()
 					Remotes.Get("EquipBait"):FireServer(bait.Id)
-				end, { Size = UDim2.fromOffset(150, 44), Position = UDim2.new(1, -160, 0, 10) })
+				end, props)
 			else
-				Kit.button(r, "💰" .. Format.Number(bait.Price), if data.Cash >= bait.Price then T.Green else T.Gray, function()
+				Kit.button(card, "💵 " .. Format.Number(bait.Price), if data.Cash >= bait.Price then T.Green else T.Gray, function()
 					Remotes.Get("BuyBait"):FireServer(bait.Id)
-				end, { Size = UDim2.fromOffset(150, 44), Position = UDim2.new(1, -160, 0, 10) })
+				end, props)
 			end
 		end
 	end

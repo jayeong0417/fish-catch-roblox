@@ -1,7 +1,8 @@
 --!nocheck
 -- 운동 동작. 서버가 캐릭터에 TrainKind(1~4) 와 TrainLevel(1~20) 속성을 붙이면
 -- 모든 클라이언트가 각자 그 캐릭터의 관절을 움직여 보여준다.
---   1 아령: 양손에 아령을 들고 번갈아 팔 굽히기(컬) + 가끔 머리 위로 들기
+--   1 아령: 양손에 아령을 들고 5가지 동작을 차례로 반복 (동작 사이는 부드럽게 이어짐)
+--       번갈아 컬 -> 해머 컬(양팔 같이) -> 숄더 프레스(머리 위로) -> 사이드 레터럴 레이즈(옆으로) -> 덤벨 스쿼트
 --   2 바벨(벤치프레스 단계): 바벨을 들고 스쿼트 -> 일어나며 머리 위로 밀어 올리기
 --   3 러닝머신: 벨트 위에서 팔꿈치를 굽히고 달리기
 --   4 샌드백: 권투 장갑을 끼고 가드 자세에서 잽, 스트레이트 번갈아 치기
@@ -110,14 +111,6 @@ local function piece(model, hand, cf, shape, size, color, material)
 	return p
 end
 
--- 운동기구 아령과 같은 디자인 (손잡이 = Trim, 원판 = Weight)
-local function dumbbellAt(model, hand, cf, t, length, plate)
-	piece(model, hand, cf, Enum.PartType.Cylinder, Vector3.new(length, 0.28, 0.28), t.Trim, t.TrimMaterial)
-	for _, side in { -1, 1 } do
-		piece(model, hand, cf * CFrame.new(side * length * 0.42, 0, 0), Enum.PartType.Cylinder, Vector3.new(0.35, plate, plate), t.Weight, t.Material)
-	end
-end
-
 local function buildProps(rig, character, kind, level)
 	local style, scale = EquipmentModel.StyleOf(level)
 	local model = newProp(character)
@@ -200,37 +193,98 @@ local function lerp(a, b, t)
 	return a + (b - a) * t
 end
 
+local animateDumbbell
+
+-------------------------------------------------------------------------------
+-- 아령 운동 루틴: 동작 5개를 차례로 (각 PHASE 초), 동작이 바뀔 때는 부드럽게 섞음
+-------------------------------------------------------------------------------
+local PHASE = 3.6
+local BLEND = 0.45
+
+-- 동작별 자세 (각도는 도 단위). 앞으로 들기 = Arm, 옆으로 들기 = Side, 팔꿈치 = Elbow, 엉덩이 = Leg, 무릎 = Knee
+local ROUTINE = {
+	-- 1. 번갈아 컬
+	function(t)
+		local r = (math.sin(t * 4.2) + 1) / 2
+		local l = (math.sin(t * 4.2 + math.pi) + 1) / 2
+		return { RA = 8 + 18 * r, LA = 8 + 18 * l, RE = 8 + 130 * r, LE = 8 + 130 * l, RS = 6, LS = 6, Yaw = 7 * (r - l), Pitch = -3 * (r + l), Bob = 0.04 * math.sin(t * 8.4) }
+	end,
+	-- 2. 해머 컬 (양팔 같이, 팔꿈치를 몸에 붙이고)
+	function(t)
+		local b = (math.sin(t * 3.6 - math.pi / 2) + 1) / 2
+		return { RA = 12 + 12 * b, LA = 12 + 12 * b, RE = 10 + 125 * b, LE = 10 + 125 * b, RS = 12, LS = 12, Pitch = -6 * b, Bob = -0.08 * b }
+	end,
+	-- 3. 숄더 프레스 (어깨 앞에서 머리 위로 쭉)
+	function(t)
+		local p = (math.sin(t * 3 - math.pi / 2) + 1) / 2
+		return { RA = lerp(95, 172, p), LA = lerp(95, 172, p), RE = lerp(115, 4, p), LE = lerp(115, 4, p), RS = lerp(28, 8, p), LS = lerp(28, 8, p), Pitch = 4 * p, Bob = 0.12 * p - 0.1 }
+	end,
+	-- 4. 사이드 레터럴 레이즈 (양팔을 옆으로 어깨 높이까지)
+	function(t)
+		local p = (math.sin(t * 3.2 - math.pi / 2) + 1) / 2
+		return { RA = 8, LA = 8, RE = 18, LE = 18, RS = lerp(8, 82, p), LS = lerp(8, 82, p), Pitch = -4, Bob = 0.05 * p }
+	end,
+	-- 5. 덤벨 스쿼트 (아령은 옆에 들고 앉았다 일어서기)
+	function(t)
+		local d = (math.sin(t * 2.6 - math.pi / 2) + 1) / 2
+		return { RA = 6 + 20 * d, LA = 6 + 20 * d, RE = 10 + 15 * d, LE = 10 + 15 * d, RS = 10, LS = 10, RL = 75 * d, LL = 75 * d, RK = -115 * d, LK = -115 * d, Pitch = -18 * d, Bob = -1.15 * d }
+	end,
+}
+
+local KEYS = { "RA", "LA", "RE", "LE", "RS", "LS", "RL", "LL", "RK", "LK", "Yaw", "Pitch", "Bob" }
+
+local function blendPose(a, b, w)
+	local out = {}
+	for _, k in KEYS do
+		out[k] = lerp(a[k] or 0, b[k] or 0, w)
+	end
+	return out
+end
+
+animateDumbbell = function(rig, t)
+	local index = math.floor(t / PHASE) % #ROUTINE + 1
+	local local_t = t % PHASE
+	local q = ROUTINE[index](t)
+	if local_t > PHASE - BLEND then
+		-- 다음 동작으로 부드럽게
+		local nextQ = ROUTINE[index % #ROUTINE + 1](t)
+		local w = (local_t - (PHASE - BLEND)) / BLEND
+		q = blendPose(q, nextQ, w * w * (3 - 2 * w))
+	end
+	local rad = math.rad
+	if rig.R15 then
+		-- 옆으로 들기는 Z 축 (오른팔 +, 왼팔 -)
+		pose(rig, "RightArm", rad(q.RA), CFrame.Angles(0, 0, rad(q.RS)))
+		pose(rig, "LeftArm", rad(q.LA), CFrame.Angles(0, 0, -rad(q.LS)))
+		pose(rig, "RightElbow", rad(q.RE))
+		pose(rig, "LeftElbow", rad(q.LE))
+		pose(rig, "RightLeg", rad(q.RL))
+		pose(rig, "LeftLeg", rad(q.LL))
+		pose(rig, "RightKnee", rad(q.RK))
+		pose(rig, "LeftKnee", rad(q.LK))
+		if rig.Waist then
+			rig.Waist.C0 = rig.Original.Waist * CFrame.Angles(rad(q.Pitch), rad(q.Yaw), 0)
+		end
+		return q.Bob
+	end
+	-- R6: 팔꿈치가 없으니 팔 전체로 비슷하게 (옆으로 들기는 앞으로 들기로 대신)
+	local function r6Arm(fwd, elbow, side)
+		return fwd + elbow * 0.75 + side
+	end
+	pose(rig, "RightArm", rad(r6Arm(q.RA, q.RE, q.RS)))
+	pose(rig, "LeftArm", rad(r6Arm(q.LA, q.LE, q.LS)))
+	pose(rig, "RightLeg", rad(q.RL * 0.5))
+	pose(rig, "LeftLeg", rad(q.LL * 0.5))
+	return q.Bob * 0.55
+end
+
 local function animate(rig)
 	local t = os.clock() - rig.Start
 	local kind = rig.Kind
 	local bob = 0
 	local r15 = rig.R15
 	if kind == 1 then
-		-- 아령 컬: 오른팔, 왼팔 번갈아 굽히기. 4번에 한 번은 양팔을 머리 위로
-		local cycle = t % 6
-		if cycle < 4.5 then
-			local r = (math.sin(t * 4) + 1) / 2
-			local l = (math.sin(t * 4 + math.pi) + 1) / 2
-			if r15 then
-				pose(rig, "RightArm", math.rad(10 + 15 * r))
-				pose(rig, "LeftArm", math.rad(10 + 15 * l))
-				pose(rig, "RightElbow", math.rad(10 + 125 * r))
-				pose(rig, "LeftElbow", math.rad(10 + 125 * l))
-			else
-				pose(rig, "RightArm", math.rad(10 + 100 * r))
-				pose(rig, "LeftArm", math.rad(10 + 100 * l))
-			end
-			if rig.Waist then
-				rig.Waist.C0 = rig.Original.Waist * CFrame.Angles(0, math.rad(6 * (r - l)), 0)
-			end
-		else
-			local up = math.sin((cycle - 4.5) / 1.5 * math.pi)
-			pose(rig, "RightArm", math.rad(lerp(25, 170, up)))
-			pose(rig, "LeftArm", math.rad(lerp(25, 170, up)))
-			pose(rig, "RightElbow", math.rad(lerp(120, 5, up)))
-			pose(rig, "LeftElbow", math.rad(lerp(120, 5, up)))
-		end
-		bob = 0.05 * math.sin(t * 8)
+		bob = animateDumbbell(rig, t)
 	elseif kind == 2 then
 		-- 바벨: 스쿼트로 앉았다가 일어나면서 머리 위로 밀어 올리기
 		local p = (math.sin(t * 2.4 - math.pi / 2) + 1) / 2 -- 0 = 앉음, 1 = 일어나서 위로

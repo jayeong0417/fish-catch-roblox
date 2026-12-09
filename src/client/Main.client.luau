@@ -169,6 +169,23 @@ iconButton(rightCol, "📖", "도감", 2, function()
 end)
 
 -------------------------------------------------------------------------------
+-- 화면 위 이동 버튼: 빨강 상점 / 파랑 던지기 / 노랑 홈
+-------------------------------------------------------------------------------
+local travelBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(456, 56), BackgroundTransparency = 1, Parent = gui })
+Kit.autoScale(travelBar)
+local travelLayout = Kit.list(travelBar, 14, true)
+travelLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+for i, entry in { { "상점", T.Red, "Shop" }, { "던지기", T.Blue, "Throw" }, { "홈", T.Yellow, "Home" } } do
+	local b = Kit.button(travelBar, entry[1], entry[2], function()
+		Remotes.Get("Teleport"):FireServer(entry[3])
+	end, { Size = UDim2.fromOffset(140, 50), LayoutOrder = i })
+	if entry[3] == "Home" then
+		b.TextColor3 = Color3.fromRGB(60, 40, 10)
+		b.TextStrokeTransparency = 1
+	end
+end
+
+-------------------------------------------------------------------------------
 -- 낚시 연출 + 미니게임
 -------------------------------------------------------------------------------
 local minigame = Minigame.new(gui, Kit)
@@ -181,6 +198,8 @@ UserInputService.JumpRequest:Connect(function()
 	end
 end)
 FishingFx.Start({
+	Gui = gui,
+	Kit = Kit,
 	Minigame = minigame,
 	BigText = function(text, color)
 		Kit.bigText(gui, text, color)
@@ -288,6 +307,8 @@ end)
 -- 매 프레임 업데이트
 -------------------------------------------------------------------------------
 RunService.RenderStepped:Connect(function()
+	-- 낚시 중에는 이동 버튼 숨김 (화면 위에 깊이가 나옴)
+	travelBar.Visible = not FishingFx.IsBusy() and not (Data and Data.Computed.Fishing)
 	-- 판매 상점에서 멀어지면 판매 창 닫기
 	if panels.Sell.Frame.Visible then
 		local character = player.Character

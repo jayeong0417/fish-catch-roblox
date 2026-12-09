@@ -1,7 +1,9 @@
 --!nocheck
 -- 낚시 연출 (모든 플레이어 화면에서 보임)
 -- 내가 던졌을 때:
---   던지기 -> 미끼가 구멍으로 퐁당 -> 화면 암전 -> 물고기 눈(1인칭)으로 미끼를 바라봄 (물속 색)
+--   던지기 (팔 휘두르기 + 화면 흔들림) -> 미끼가 구멍으로 첨벙 -> 카메라가 미끼를 따라 내려감
+--   (물 가르기 이펙트는 깊을수록 화려하게, 화면 위에 지금 바이옴과 깊이 m 를 크게 표시)
+--   -> 바닥에 닿으면 암전 -> 물고기 눈(1인칭)으로 미끼를 바라봄 (물속 색)
 --   -> 물고기가 다가오는 동안 타이밍 클릭 3번 (맞힐 때마다 더 가까이)
 --   -> 성공: 암전 후 3인칭, 미끼를 문 물고기가 올라오고 카메라가 따라감
 --            -> 물 밖으로 튀어나와 위에 이름, 아래에 등급 / 돈 -> 다시 내 시점, 물고기가 나에게 쏙 (가방으로)
@@ -22,6 +24,7 @@ local Layout = require(Shared.Layout)
 local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
 local Fishing = require(Shared.Fishing)
+local DiveFx = require(script.Parent:WaitForChild("DiveFx"))
 
 local FishingFx = {}
 
@@ -36,6 +39,10 @@ local fadeFrame
 local tint
 local defaultFov = 70
 local hc = Layout.HoleCenter
+local camBase = nil -- 부드럽게 따라가는 카메라 위치
+local camSmooth = 0 -- 0 이면 바로, 크면 부드럽게 따라감
+local shakeAmount, shakeUntil, shakeLength = 0, 0, 1
+local hud -- 깊이 / 바이옴 표시
 
 local function easeOut(a)
 	return 1 - (1 - a) * (1 - a)
@@ -130,8 +137,70 @@ local function setTint(color: Color3?)
 	end
 end
 
+-- 화면 흔들기 (amount: 세기, 0.3 = 약하게, 1 = 세게)
+local function shake(amount: number, duration: number)
+	local now = os.clock()
+	if amount >= shakeAmount * math.clamp((shakeUntil - now) / shakeLength, 0, 1) then
+		shakeAmount = amount
+		shakeLength = duration
+		shakeUntil = now + duration
+	end
+end
+
+local function shakeOffset(now)
+	local left = shakeUntil - now
+	if left <= 0 then
+		return CFrame.identity
+	end
+	local k = shakeAmount * (left / shakeLength)
+	return CFrame.new(math.noise(now * 25, 1) * k * 0.6, math.noise(now * 25, 2) * k * 0.6, 0)
+		* CFrame.Angles(math.noise(now * 22, 3) * k * 0.05, math.noise(now * 22, 4) * k * 0.05, math.noise(now * 18, 5) * k * 0.04)
+end
+
+-- 화면 위 깊이 / 바이옴 표시 (내가 던졌을 때만)
+local function buildHud(gui, Kit)
+	local root = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.fromOffset(420, 150), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	Kit.autoScale(root)
+	local biomeBox = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(300, 52), BackgroundColor3 = Color3.fromRGB(240, 100, 130), Parent = root })
+	Kit.brick(biomeBox, 14)
+	local biomeScale = Kit.new("UIScale", { Parent = biomeBox })
+	local biomeLabel = Kit.label(biomeBox, "", { Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 1, -12), TextStrokeTransparency = 0 })
+	local depthLabel = Kit.label(root, "0m", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 68), Size = UDim2.fromOffset(420, 78), TextStrokeTransparency = 0, TextStrokeColor3 = Color3.fromRGB(10, 20, 40) })
+	depthLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 76
+	local h = { Root = root, Biome = nil }
+	function h.Show(on)
+		root.Visible = on
+		if not on then
+			h.Biome = nil
+		end
+	end
+	function h.Set(depth)
+		depthLabel.Text = string.format("%dm", math.max(0, math.floor(depth)))
+		local biome = Biomes.ForDepth(math.max(depth, 0.1))
+		if biome ~= h.Biome then
+			local first = h.Biome == nil
+			h.Biome = biome
+			biomeBox.BackgroundColor3 = biome.UiColor
+			biomeLabel.Text = biome.Icon .. " " .. biome.Name
+			depthLabel.TextColor3 = Color3.new(1, 1, 1):Lerp(biome.UiColor, 0.35)
+			-- 새 바이옴에 들어가면 뿅 커졌다 돌아옴
+			biomeScale.Scale = 1.35
+			TweenService:Create(biomeScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+			if not first then
+				shake(0.5, 0.3)
+			end
+		end
+	end
+	return h
+end
+
 local function releaseCamera()
 	busy = false
+	camBase = nil
+	camSmooth = 0
+	if hud then
+		hud.Show(false)
+	end
 	camFn = nil
 	camFov = nil
 	setTint(nil)
@@ -152,6 +221,10 @@ end
 
 local function destroyCast(cast)
 	disconnect(cast)
+	if cast.Dive then
+		cast.Dive:Destroy()
+		cast.Dive = nil
+	end
 	for _, key in { "Bait", "A0", "FishModel" } do
 		if cast[key] then
 			cast[key]:Destroy()
@@ -283,14 +356,29 @@ local function onBaitFx(info)
 	dir = dir.Unit
 	local cast = { Token = info.Token, Info = info, Bottom = bottom, Dir = dir, Room = room(bottom, dir), Depth = info.Depth }
 	casts[thrower] = cast
+	local power = math.clamp(info.Depth / Biomes.MaxDepth, 0, 1)
 	if isMine then
 		busy = true
+		-- 던지는 동안: 캐릭터 어깨 너머에서 구멍 쪽으로
+		camBase = camera.CFrame
+		camSmooth = 5
+		local startCam = camera.CFrame
+		camFn = function()
+			local p = baitPos(cast)
+			local over = hc + Vector3.new(0, 22, 0) + (startCam.Position - hc) * Vector3.new(0.35, 0, 0.35)
+			return CFrame.lookAt(over, p)
+		end
 	end
 
 	task.spawn(playThrowMotion, thrower.Character)
 	task.wait(0.2)
 	if casts[thrower] ~= cast then
 		return
+	end
+	if isMine then
+		shake(0.6 + 0.8 * power, 0.35) -- 휙! 던지는 순간
+		hud.Show(true)
+		hud.Set(0)
 	end
 
 	local bait = FishModel.BuildBait(info.BaitId)
@@ -318,14 +406,8 @@ local function onBaitFx(info)
 	local flight = info.FlightTime
 	local sink = info.SinkTime
 	local splashed = false
-	if isMine then
-		-- 미끼가 날아가는 동안은 구멍 쪽을 바라봄
-		camFn = function()
-			local p = baitPos(cast)
-			return CFrame.lookAt(hc + Vector3.new(0, 26, Layout.ZoneHalf + 12), p)
-		end
-	end
-	run(cast, function(t)
+	local landed = false
+	run(cast, function(t, dt)
 		local pos
 		if t < flight then
 			local a = t / flight
@@ -334,17 +416,52 @@ local function onBaitFx(info)
 			if not splashed then
 				splashed = true
 				splash(surface + Vector3.new(0, 0.3, 0))
+				DiveFx.Splash(fxFolder, surface + Vector3.new(0, 0.3, 0), power)
+				cast.Dive = DiveFx.new(bait, fxFolder)
 				if isMine then
-					-- 퐁당! -> 암전 -> 물고기 눈으로
+					shake(0.5 + 0.6 * power, 0.3) -- 첨벙!
+					-- 카메라가 미끼를 따라 구멍 안으로 내려감 (미끼 위쪽에서 아래를 내려다봄)
+					camSmooth = 9
+					local back = math.min(room(bottom, -dir), 5)
+					camFn = function()
+						local p = baitPos(cast)
+						return CFrame.lookAt(p + Vector3.new(0, 11, 0) - dir * back, p - Vector3.new(0, 5, 0))
+					end
+				end
+			end
+			local a = (t - flight) / sink
+			a = a * a * (3 - 2 * a) * 0.35 + easeOut(a) * 0.65
+			pos = surface:Lerp(bottom, a) + Vector3.new(math.sin(t * 5) * 0.4, 0, math.cos(t * 4) * 0.3)
+			local depth = -pos.Y
+			local biome = Biomes.ForDepth(math.max(depth, 0.1))
+			if cast.Dive then
+				cast.Dive:Update(depth, dt, biome.UiColor)
+			end
+			if isMine then
+				hud.Set(depth)
+			end
+		else
+			pos = bottom + Vector3.new(0, math.sin(t * 2) * 0.3, 0)
+			if not landed then
+				landed = true
+				if cast.Dive then
+					cast.Dive:Stop()
+				end
+				if isMine then
+					hud.Set(info.Depth)
+					-- 바닥 도착 -> 암전 -> 물고기 눈으로
 					task.spawn(function()
+						task.wait(0.35)
 						fade(1, 0.3)
 						if casts[thrower] ~= cast then
 							return
 						end
+						hud.Show(false)
 						local biome = Biomes.ForDepth(info.Depth)
 						setTint(biome and biome.Tint)
-						cast.PovDist = 18
+						cast.PovDist = cast.PovDist or 18
 						camFov = 80
+						camSmooth = 0
 						camFn = function(now)
 							local eye = approachPos(cast, cast.PovDist)
 							local sway = Vector3.new(math.sin(now * 1.3) * 0.35, math.sin(now * 1.9) * 0.25, math.cos(now * 1.1) * 0.35)
@@ -354,10 +471,6 @@ local function onBaitFx(info)
 					end)
 				end
 			end
-			local a = easeOut((t - flight) / sink)
-			pos = surface:Lerp(bottom, a) + Vector3.new(math.sin(t * 5) * 0.4, 0, 0)
-		else
-			pos = bottom + Vector3.new(0, math.sin(t * 2) * 0.3, 0)
 		end
 		setBait(cast, pos, CFrame.Angles(0, t * 1.5, math.sin(t * 3) * 0.3))
 	end)
@@ -476,6 +589,10 @@ local function playSuccess(thrower, cast, fish, isMine)
 				splashed = true
 				phase = "air"
 				splash(surface + Vector3.new(0, 0.3, 0), rarity.Color)
+				DiveFx.Splash(fxFolder, surface + Vector3.new(0, 0.3, 0), math.clamp(fish.Rarity / 12, 0.2, 1))
+				if isMine then
+					shake(0.4 + fish.Rarity * 0.06, 0.4)
+				end
 				if cast.Bait then
 					cast.Bait:Destroy()
 					cast.Bait = nil
@@ -602,6 +719,7 @@ end
 function FishingFx.Start(ctx)
 	FishingFx.Minigame = ctx.Minigame
 	FishingFx.BigText = ctx.BigText
+	hud = buildHud(ctx.Gui, ctx.Kit)
 
 	fxFolder = Instance.new("Folder")
 	fxFolder.Name = "FishingFx"
@@ -640,7 +758,7 @@ function FishingFx.Start(ctx)
 		releaseCamera()
 	end)
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		if not camFn then
 			return
 		end
@@ -649,7 +767,12 @@ function FishingFx.Start(ctx)
 			return
 		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = cf
+		if camSmooth > 0 and camBase then
+			camBase = camBase:Lerp(cf, 1 - math.exp(-camSmooth * dt))
+		else
+			camBase = cf
+		end
+		camera.CFrame = camBase * shakeOffset(os.clock())
 		if camFov then
 			camera.FieldOfView = camFov
 		end

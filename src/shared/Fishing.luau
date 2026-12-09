@@ -20,9 +20,9 @@ function Fishing.Params(fish)
 	}
 end
 
--- 미끼가 깊이 d 까지 내려가는 시간
+-- 미끼가 깊이 d 까지 내려가는 시간 (내려가는 모습을 보여주니 너무 짧지 않게)
 function Fishing.SinkTime(depth: number): number
-	return 0.6 + depth / 200
+	return 1.2 + depth / 110
 end
 
 Fishing.FlightTime = 0.55 -- 손에서 물까지 날아가는 시간

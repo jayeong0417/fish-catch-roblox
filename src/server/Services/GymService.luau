@@ -175,8 +175,12 @@ function GymService.Start()
 						if not state.Training then
 							setTraining(player, true)
 						end
-					elseif not inside and state.InGymZone and not state.Training then
+					elseif not inside and state.InGymZone then
+						-- 원 밖으로 나감 (이동 버튼 등) -> 운동 끝
 						state.InGymZone = false
+						if state.Training then
+							setTraining(player, false)
+						end
 					end
 				end
 			end

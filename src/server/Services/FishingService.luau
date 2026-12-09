@@ -22,16 +22,8 @@ FishingService.AnnounceRarity = 7 -- 이 등급 이상을 낚으면 모두에게
 local rng = Random.new()
 local nextToken = 0
 
--- 내 수족관 앞 (운동기구 원과 업그레이드 발판을 피한 자리) 으로 보내기
 local function teleportToTank(player: Player)
-	local plot = S.MapService.GetPlot(player)
-	local character = player.Character
-	if not plot or not character or not character:FindFirstChild("HumanoidRootPart") then
-		return
-	end
-	local c = plot.Center
-	local pos = Vector3.new(c.X + 7, 3.2, c.Z + plot.Size / 2 + 18)
-	character:PivotTo(CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z)))
+	S.MapService.TeleportHome(player)
 end
 
 -- 성공 연출이 끝남 -> 다시 움직일 수 있게
@@ -178,7 +170,7 @@ local function onThrow(player: Player, power)
 		BiomeName = biome.Name,
 	})
 
-	local waitTime = 0.2 + Fishing.FlightTime + sinkTime + rng:NextNumber(0.8, 2.2)
+	local waitTime = 0.2 + Fishing.FlightTime + sinkTime + rng:NextNumber(1.3, 2.6)
 	task.delay(waitTime, function()
 		local f = state.Fishing
 		if not player.Parent or not f or f.Token ~= token then

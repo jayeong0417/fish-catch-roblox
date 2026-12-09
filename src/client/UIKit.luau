@@ -306,7 +306,7 @@ local toastHolder
 function Kit.initToasts(gui)
 	toastHolder = Kit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70),
+		Position = UDim2.new(0.5, 0, 0, 88),
 		Size = UDim2.fromOffset(520, 300),
 		BackgroundTransparency = 1,
 		ZIndex = 20,

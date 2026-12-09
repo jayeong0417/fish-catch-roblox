@@ -25,6 +25,7 @@ local EVENTS = {
 	"EquipBest", -- C->S 최고 펫 장착
 	"Release", -- C->S 물고기 놓아주기
 	"SellFish", -- C->S 판매 상점에서 물고기 팔기 (uid 목록)
+	"Teleport", -- C->S 화면 위 이동 버튼 ("Shop" / "Throw" / "Home")
 	"BuyProduct", -- C->S 로벅스 상품 구매
 }
 

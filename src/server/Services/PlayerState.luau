@@ -129,7 +129,8 @@ function PlayerState.Init(services)
 	S.DataService.SetSnapshotHook(function(player, data)
 		local state = PlayerState.Get(player)
 		return {
-			MaxDepth = Gym.MaxDepth(data.Strength),
+			MaxDepth = Gym.MaxDepth(Gym.UsedStrength(data)),
+			UsedStrength = Gym.UsedStrength(data),
 			Luck = PlayerState.Luck(player, data),
 			LuckMult = PlayerState.LuckMult(player, data),
 			IncomePerSecond = PlayerState.IncomePerSecond(player, data),

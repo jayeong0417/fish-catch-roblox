@@ -46,6 +46,7 @@ local function template()
 		Index = {}, -- 도감 [fishId] = true
 		Receipts = {}, -- 처리한 로벅스 영수증
 		LuckPotionEnd = 0, -- os.time() 기준
+		StrengthPct = 1, -- 힘 조절 (0 ~ 1, 1 = 내 최대 힘)
 	}
 end
 

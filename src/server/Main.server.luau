@@ -11,6 +11,7 @@ local ORDER = {
 	"ShopService",
 	"TankService",
 	"FishingService",
+	"TestModeService",
 }
 
 local S = {}

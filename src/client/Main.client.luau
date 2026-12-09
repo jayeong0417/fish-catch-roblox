@@ -169,6 +169,92 @@ iconButton(rightCol, "📖", "도감", 2, function()
 end)
 
 -------------------------------------------------------------------------------
+-- 오른쪽 아래: 힘 조절 막대 (0 ~ 내 최대 힘) + 갈 수 있는 거리와 바이옴
+-------------------------------------------------------------------------------
+local Gym = require(Shared.Gym)
+local strengthBox = Kit.new("Frame", {
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -16, 1, if isTouchOnly then -200 else -16),
+	Size = UDim2.fromOffset(280, 150),
+	BackgroundColor3 = Color3.fromRGB(45, 46, 52),
+	BackgroundTransparency = 0.2,
+	Parent = gui,
+})
+Kit.corner(strengthBox, 12)
+Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Parent = strengthBox })
+Kit.autoScale(strengthBox)
+local strengthValue = Kit.label(strengthBox, "💪 0", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 28), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0 })
+-- 막대 (누르거나 끌어서 조절)
+local track = Kit.new("TextButton", { Position = UDim2.fromOffset(14, 46), Size = UDim2.new(1, -28, 0, 22), BackgroundColor3 = Color3.fromRGB(25, 28, 34), AutoButtonColor = false, Text = "", Parent = strengthBox })
+Kit.corner(track, 8)
+Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, Parent = track })
+local trackFill = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.Orange, Parent = track })
+Kit.corner(trackFill, 8)
+Kit.gradient(trackFill)
+local knob = Kit.new("TextButton", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Color3.new(1, 1, 1), AutoButtonColor = false, Text = "", ZIndex = 3, Parent = track })
+Kit.corner(knob, 100)
+Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Parent = knob })
+local distanceLabel = Kit.label(strengthBox, "📏 0m", { Position = UDim2.fromOffset(12, 76), Size = UDim2.new(1, -24, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0 })
+local biomeChip = Kit.new("Frame", { Position = UDim2.fromOffset(12, 108), Size = UDim2.new(1, -24, 0, 32), BackgroundColor3 = T.Blue, Parent = strengthBox })
+Kit.corner(biomeChip, 8)
+Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, Parent = biomeChip })
+local biomeText = Kit.label(biomeChip, "", { Size = UDim2.fromScale(1, 1), TextStrokeTransparency = 0 })
+
+local strengthPct = 1
+local dragging = false
+local lastSent = 0
+
+local function showStrength()
+	if not Data then
+		return
+	end
+	local used = math.floor(Data.Strength * strengthPct)
+	local depth = Gym.MaxDepth(used)
+	local biome = Biomes.ForDepth(depth)
+	trackFill.Size = UDim2.fromScale(strengthPct, 1)
+	knob.Position = UDim2.fromScale(strengthPct, 0.5)
+	strengthValue.Text = "💪 " .. Format.Number(used) .. " / " .. Format.Number(Data.Strength)
+	distanceLabel.Text = string.format("📏 최대 %dm", math.floor(depth))
+	biomeChip.BackgroundColor3 = biome.UiColor
+	biomeText.Text = biome.Icon .. " " .. biome.Name
+end
+
+local function sendStrength(force)
+	if force or os.clock() - lastSent > 0.25 then
+		lastSent = os.clock()
+		Remotes.Get("SetStrength"):FireServer(strengthPct)
+	end
+end
+
+local function setFromX(x)
+	local a = track.AbsolutePosition.X
+	local w = math.max(1, track.AbsoluteSize.X)
+	strengthPct = math.clamp((x - a) / w, 0, 1)
+	showStrength()
+	sendStrength(false)
+end
+
+local function beginDrag(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		setFromX(input.Position.X)
+	end
+end
+track.InputBegan:Connect(beginDrag)
+knob.InputBegan:Connect(beginDrag)
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		setFromX(input.Position.X)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		dragging = false
+		sendStrength(true)
+	end
+end)
+
+-------------------------------------------------------------------------------
 -- 화면 위 이동 버튼: 빨강 상점 / 파랑 던지기 / 노랑 홈
 -------------------------------------------------------------------------------
 local travelBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(456, 56), BackgroundTransparency = 1, Parent = gui })
@@ -392,6 +478,10 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 		floatText("+" .. Format.Number(c.TrainGain), T.Purple)
 	end
 	UpgradePad.Refresh(data)
+	if not dragging then
+		strengthPct = math.clamp(tonumber(data.StrengthPct) or 1, 0, 1)
+	end
+	showStrength()
 
 	local bait = Baits.Get(data.EquippedBait) or Baits.Get(Baits.Default)
 	local luckText = if c.LuckMult > 1 then string.format(" · 🍀x%.1f", c.LuckMult) else ""

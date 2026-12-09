@@ -129,7 +129,7 @@ local function onThrow(player: Player, power)
 	end
 
 	power = math.clamp(power, 0.02, 1)
-	local depth = math.clamp(Gym.MaxDepth(data.Strength) * power, 6, Biomes.MaxDepth - 5)
+	local depth = math.clamp(Gym.MaxDepth(Gym.UsedStrength(data)) * power, 6, Biomes.MaxDepth - 5) -- 힘 조절 반영
 	local biome = Biomes.ForDepth(depth)
 	local fish = Biomes.Roll(biome, S.PlayerState.Luck(player, data), rng)
 	local column = Layout.BaitColumn(hrp.Position)

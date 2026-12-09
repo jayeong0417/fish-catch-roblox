@@ -48,6 +48,15 @@ function Gym.MaxDepth(strength: number): number
 	return math.min(15 + 2 * math.sqrt(math.max(0, strength)), 495)
 end
 
+-- 최대 깊이(495m)에 필요한 힘. 이보다 세도 깊이는 같다
+Gym.MaxStrength = ((495 - 15) / 2) ^ 2
+
+-- 실제로 쓰는 힘 = 내 힘 x 힘 조절(0~1)
+function Gym.UsedStrength(data): number
+	local pct = math.clamp(tonumber(data.StrengthPct) or 1, 0, 1)
+	return math.floor(data.Strength * pct)
+end
+
 -- 힘이 세지면 조금 더 빨리 달린다 (최대 +12)
 function Gym.WalkBonus(strength: number): number
 	return math.min(12, math.log10(math.max(0, strength) + 1) * 2.5)

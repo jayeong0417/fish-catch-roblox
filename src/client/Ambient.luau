@@ -20,6 +20,40 @@ function Ambient.Start()
 	folder.Name = "Ambient"
 	folder.Parent = workspace
 
+	-- 무지개 특성 물고기: 빨주노초파남보가 머리에서 꼬리로 순서대로 흐르며 빛남
+	local rainbowFish = {}
+	local function addRainbow(model)
+		local parts = {}
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("RainbowIndex") then
+				table.insert(parts, d)
+			end
+		end
+		rainbowFish[model] = parts
+	end
+	for _, m in CollectionService:GetTagged("RainbowFish") do
+		addRainbow(m)
+	end
+	CollectionService:GetInstanceAddedSignal("RainbowFish"):Connect(function(m)
+		task.defer(addRainbow, m)
+	end)
+	CollectionService:GetInstanceRemovedSignal("RainbowFish"):Connect(function(m)
+		rainbowFish[m] = nil
+	end)
+	local ROYGBIV = FishModel.ROYGBIV
+	RunService.Heartbeat:Connect(function()
+		local shift = math.floor(os.clock() * 8)
+		for model, parts in rainbowFish do
+			if not model.Parent then
+				rainbowFish[model] = nil
+			else
+				for _, p in parts do
+					p.Color = ROYGBIV[(p:GetAttribute("RainbowIndex") - shift) % 7 + 1]
+				end
+			end
+		end
+	end)
+
 	-- 수족관 물고기 (서버가 BaseCF 속성을 넣어둠)
 	local tankFish = {}
 	local function addTankFish(model)

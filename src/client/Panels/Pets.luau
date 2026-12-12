@@ -24,7 +24,7 @@ return function(ctx)
 		frame.Title.Text = string.format("🐠 수족관  %d / %d", #data.Tank, data.Computed.Slots)
 
 		local top = Kit.row(content, 64, 0)
-		Kit.label(top, "💵 " .. Format.Number(data.Computed.IncomePerSecond) .. "/초", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -240, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow })
+		Kit.full(Kit.label(top, "💵 " .. Format.Number(data.Computed.IncomePerSecond) .. "/초", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -240, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow }), data.Computed.IncomePerSecond)
 		Kit.button(top, "⭐ 최고 펫 장착", T.Orange, function()
 			Remotes.Get("EquipBest"):FireServer()
 		end, { Size = UDim2.fromOffset(200, 48), Position = UDim2.new(1, -210, 0, 8) })
@@ -41,7 +41,7 @@ return function(ctx)
 				FishView.Fish(card, fish, { Position = UDim2.fromOffset(6, 4), Size = UDim2.new(1, -12, 0, 76) })
 				local name = Kit.label(card, fish.Name, { Position = UDim2.fromOffset(4, 82), Size = UDim2.new(1, -8, 0, 20), TextColor3 = rarity.Color })
 				name:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 17
-				local sub = Kit.label(card, rarity.Name .. " · 💵" .. Format.Number(fish.Income) .. "/초", { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub })
+				local sub = Kit.full(Kit.label(card, rarity.Name .. " · 💵" .. Format.Number(fish.Income) .. "/초", { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub }), fish.Income)
 				sub:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
 				Kit.button(card, "빼기", T.Red, function()
 					Remotes.Get("RemoveFromTank"):FireServer(uid)

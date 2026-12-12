@@ -51,6 +51,7 @@ function UpgradePad.new(gui, Kit)
 		local nextLevel = Gym.Levels[data.GymLevel + 1]
 		if nextLevel then
 			button.Text = "업그레이드  💵 " .. Format.Number(nextLevel.Cost)
+			Kit.full(button, nextLevel.Cost)
 			button.BackgroundColor3 = if data.Cash >= nextLevel.Cost then T.Green else T.Gray
 			button.Active = true
 		else

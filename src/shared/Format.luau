@@ -23,6 +23,17 @@ function Format.Number(n: number): string
 	return string.format("%.0f%s", math.floor(value), SUFFIXES[index])
 end
 
+-- 전체 숫자 (쉼표): 1234567 -> "1,234,567"
+function Format.Full(n: number): string
+	n = math.floor(n or 0)
+	local s = string.format("%.0f", math.abs(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if out:sub(1, 1) == "," then
+		out = out:sub(2)
+	end
+	return (if n < 0 then "-" else "") .. out
+end
+
 function Format.Time(seconds: number): string
 	seconds = math.max(0, math.floor(seconds))
 	local m = seconds // 60

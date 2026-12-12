@@ -68,9 +68,9 @@ return function(ctx)
 					Remotes.Get("EquipBait"):FireServer(bait.Id)
 				end, props)
 			else
-				Kit.button(card, "💵 " .. Format.Number(bait.Price), if data.Cash >= bait.Price then T.Green else T.Gray, function()
+				Kit.full(Kit.button(card, "💵 " .. Format.Number(bait.Price), if data.Cash >= bait.Price then T.Green else T.Gray, function()
 					Remotes.Get("BuyBait"):FireServer(bait.Id)
-				end, props)
+				end, props), bait.Price)
 			end
 		end
 	end
@@ -82,9 +82,9 @@ return function(ctx)
 		if data.TankUpgrades < Tanks.MaxMoneyUpgrades and slots < Tanks.MaxSlots then
 			local cost = Tanks.UpgradeCost(data.TankUpgrades)
 			local r = infoRow(2, "수족관 1칸 늘리기", "돈으로 확장", T.Yellow)
-			Kit.button(r, "💰" .. Format.Number(cost), if data.Cash >= cost then T.Green else T.Gray, function()
+			Kit.full(Kit.button(r, "💰" .. Format.Number(cost), if data.Cash >= cost then T.Green else T.Gray, function()
 				Remotes.Get("UpgradeTank"):FireServer()
-			end, { Size = UDim2.fromOffset(150, 44), Position = UDim2.new(1, -160, 0, 10) })
+			end, { Size = UDim2.fromOffset(150, 44), Position = UDim2.new(1, -160, 0, 10) }), cost)
 		else
 			infoRow(2, "돈으로는 다 늘렸어요!", "로벅스 탭에서 더 늘릴 수 있어요", T.Yellow)
 		end

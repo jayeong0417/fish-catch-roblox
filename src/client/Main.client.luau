@@ -215,6 +215,7 @@ local function showStrength()
 	trackFill.Size = UDim2.fromScale(strengthPct, 1)
 	knob.Position = UDim2.fromScale(strengthPct, 0.5)
 	strengthValue.Text = "💪 " .. Format.Number(used) .. " / " .. Format.Number(Data.Strength)
+	Kit.full(strengthValue, used, Data.Strength)
 	distanceLabel.Text = string.format("📏 최대 %dm", math.floor(depth))
 	biomeChip.BackgroundColor3 = biome.UiColor
 	biomeText.Text = biome.Icon .. " " .. biome.Name
@@ -470,10 +471,14 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 	strengthLabel.Text = "💪: " .. Format.Number(data.Strength)
 	cashLabel.Text = "💵: " .. Format.Number(data.Cash)
 	incomeLabel.Text = if c.IncomePerSecond > 0 then "+" .. Format.Number(c.IncomePerSecond) .. "/초" else ""
+	Kit.full(strengthLabel, data.Strength)
+	Kit.full(cashLabel, data.Cash)
+	Kit.full(incomeLabel, c.IncomePerSecond)
 	local xpRatio = math.clamp(data.Xp / math.max(1, c.XpNeeded), 0, 1)
 	TweenService:Create(xpFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(xpRatio, 1) }):Play()
 	levelLabel.Text = "⭐ Lv." .. data.Level
 	xpText.Text = Format.Number(data.Xp) .. " / " .. Format.Number(c.XpNeeded)
+	Kit.full(xpBg, data.Xp, c.XpNeeded)
 
 	if c.Training and previous and (data.Xp ~= previous.Xp or data.Level ~= previous.Level) then
 		floatText("+" .. Format.Number(c.TrainGain), T.Purple)

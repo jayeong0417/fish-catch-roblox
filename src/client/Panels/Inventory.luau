@@ -77,7 +77,7 @@ local function build(ctx)
 			end
 			local name = Kit.label(card, fish.Name, { Position = UDim2.fromOffset(4, 82), Size = UDim2.new(1, -8, 0, 20), TextColor3 = rarity.Color })
 			name:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 17
-			local sub = Kit.label(card, rarity.Name .. " · 💵" .. Format.Number(fish.Income) .. "/초", { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub })
+			local sub = Kit.full(Kit.label(card, rarity.Name .. " · 💵" .. Format.Number(fish.Income) .. "/초", { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub }), fish.Income)
 			sub:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
 			local holding = table.find(g.Uids, data.Computed.Holding) ~= nil
 			Kit.button(card, if holding then "✋" else "꺼내기", if holding then T.Yellow else T.Green, function()

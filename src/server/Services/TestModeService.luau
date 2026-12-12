@@ -1,5 +1,5 @@
 --!nocheck
--- 테스트 모드 (src/shared/TestMode.luau): 테스터는 힘과 돈을 1초마다 최대로 채운다.
+-- 테스트 모드 (src/shared/TestMode.luau): 테스터는 힘과 돈을 1초마다 최대로 채우고, 도감도 전부 채운다.
 -- 힘 조절(SetStrength) 도 여기서 받는다.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TestMode = require(Shared.TestMode)
 local Remotes = require(Shared.Remotes)
+local Biomes = require(Shared.Biomes)
 
 local TestModeService = {}
 local S
@@ -52,6 +53,13 @@ function TestModeService.Start()
 				if data.Strength < TestMode.Strength then
 					data.Strength = TestMode.Strength
 					changed = true
+				end
+				-- 도감 전부 채우기
+				for _, fish in Biomes.FishList do
+					if not data.Index[fish.Id] then
+						data.Index[fish.Id] = true
+						changed = true
+					end
 				end
 				if changed then
 					S.PlayerState.UpdateWalkSpeed(player)

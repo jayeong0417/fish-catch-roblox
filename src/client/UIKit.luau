@@ -2,6 +2,7 @@
 -- UI 만들기 도우미 (레고 스타일)
 -- 버튼·창·알림은 레고 블록처럼: 선명한 색, 진한 테두리, 위쪽에 뽈록 튀어나온 스터드.
 local Players = game:GetService("Players")
+local Format = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Format"))
 local TweenService = game:GetService("TweenService")
 
 local Kit = {}
@@ -388,6 +389,70 @@ function Kit.bigText(gui, text, color)
 		task.wait(0.4)
 		l:Destroy()
 	end)
+end
+
+-- 마우스를 올리면 줄여 쓴 숫자(1.5K)의 전체 숫자(1,500)를 보여주는 말풍선
+local tooltip
+local hovered = nil
+local function ensureTooltip()
+	if tooltip then
+		return tooltip
+	end
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "NumberTooltip"
+	sg.DisplayOrder = 100
+	sg.IgnoreGuiInset = true
+	sg.ResetOnSpawn = false
+	sg.Parent = playerGui
+	tooltip = Kit.new("TextLabel", {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 30),
+		BackgroundColor3 = Color3.fromRGB(25, 27, 33),
+		Font = Kit.Font,
+		TextSize = 20,
+		TextColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		ZIndex = 50,
+		Parent = sg,
+	})
+	Kit.corner(tooltip, 6)
+	Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = tooltip })
+	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = tooltip })
+	game:GetService("RunService").RenderStepped:Connect(function()
+		if hovered and (not hovered.Parent or not hovered.Visible) then
+			hovered = nil
+		end
+		tooltip.Visible = hovered ~= nil
+		if hovered then
+			local m = game:GetService("UserInputService"):GetMouseLocation()
+			tooltip.Text = hovered:GetAttribute("FullText") or ""
+			tooltip.Position = UDim2.fromOffset(m.X + 16, m.Y + 8)
+		end
+	end)
+	return tooltip
+end
+
+-- obj 에 전체 숫자를 달아둔다. 숫자가 여러 개면 " / " 로 이어서 보여줌. obj 를 그대로 돌려준다
+function Kit.full(obj, ...)
+	local parts = {}
+	for _, n in { ... } do
+		table.insert(parts, Format.Full(n))
+	end
+	obj:SetAttribute("FullText", table.concat(parts, " / "))
+	if not obj:GetAttribute("FullHooked") then
+		obj:SetAttribute("FullHooked", true)
+		ensureTooltip()
+		obj.MouseEnter:Connect(function()
+			hovered = obj
+		end)
+		obj.MouseLeave:Connect(function()
+			if hovered == obj then
+				hovered = nil
+			end
+		end)
+	end
+	return obj
 end
 
 Kit.LocalPlayer = Players.LocalPlayer

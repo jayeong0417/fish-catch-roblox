@@ -42,7 +42,7 @@ return function(ctx)
 			allPrice += Tanks.SellPrice(g.Fish) * #g.Uids
 		end
 		local top = Kit.row(content, 64, 0)
-		Kit.label(top, "💵 " .. Format.Number(allPrice), { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -250, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 255, 170) })
+		Kit.full(Kit.label(top, "💵 " .. Format.Number(allPrice), { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -250, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(150, 255, 170) }), allPrice)
 		Kit.button(top, if confirmAll then "정말 다 팔까요?" else "모두 팔기", if #all > 0 then T.Orange else T.Gray, function()
 			if #all == 0 then
 				return
@@ -78,13 +78,13 @@ return function(ctx)
 			name:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 17
 			local sub = Kit.label(card, rarity.Name, { Position = UDim2.fromOffset(4, 102), Size = UDim2.new(1, -8, 0, 16), TextColor3 = T.Sub })
 			sub:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
-			Kit.button(card, "💵 " .. Format.Number(price), T.Green, function()
+			Kit.full(Kit.button(card, "💵 " .. Format.Number(price), T.Green, function()
 				sell({ g.Uids[#g.Uids] })
-			end, { Size = UDim2.new(1, -12, 0, 34), Position = UDim2.fromOffset(6, 122) })
+			end, { Size = UDim2.new(1, -12, 0, 34), Position = UDim2.fromOffset(6, 122) }), price)
 			if #g.Uids > 1 then
-				Kit.button(card, "x" .. #g.Uids .. " 💵" .. Format.Number(price * #g.Uids), T.Blue, function()
+				Kit.full(Kit.button(card, "x" .. #g.Uids .. " 💵" .. Format.Number(price * #g.Uids), T.Blue, function()
 					sell(g.Uids)
-				end, { Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 160) })
+				end, { Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 160) }), price * #g.Uids)
 			end
 		end
 		content.CanvasPosition = scroll

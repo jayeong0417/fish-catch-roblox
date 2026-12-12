@@ -24,6 +24,7 @@ local Layout = require(Shared.Layout)
 local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
 local Fishing = require(Shared.Fishing)
+local Baits = require(Shared.Baits)
 local Mutations = require(Shared.Mutations)
 local DiveFx = require(script.Parent:WaitForChild("DiveFx"))
 
@@ -400,14 +401,76 @@ local function onBaitFx(info)
 		local beam = Instance.new("Beam")
 		beam.Attachment0 = cast.A0
 		beam.Attachment1 = a1
-		beam.Width0 = 0.08
-		beam.Width1 = 0.08
+		beam.Width0 = 0.07
+		beam.Width1 = 0.05
 		beam.FaceCamera = true
-		beam.Segments = 1
-		beam.Color = ColorSequence.new(Color3.new(1, 1, 1))
-		beam.Transparency = NumberSequence.new(0.2)
+		beam.Segments = 16
+		beam.CurveSize0 = -3 -- 낚싯줄이 살짝 휘어짐
+		beam.CurveSize1 = 2
+		beam.LightEmission = 0.4
+		beam.Color = ColorSequence.new(Color3.fromRGB(240, 250, 255), Color3.fromRGB(190, 230, 255))
+		beam.Transparency = NumberSequence.new(0.15)
 		beam.Parent = bait
 		cast.Beam = beam
+	end
+	-- 날아가는 미끼 이펙트: 빛나는 꼬리(무지개빛 그라데이션), 반짝이, 빛, 손에서 터지는 빛 고리
+	local baitInfo = Baits.Get(info.BaitId) or Baits.Get(Baits.Default)
+	local baitColor = baitInfo.Color
+	local root = bait.PrimaryPart
+	local t0 = Instance.new("Attachment")
+	t0.Position = Vector3.new(0, 0.35, 0)
+	t0.Parent = root
+	local t1 = Instance.new("Attachment")
+	t1.Position = Vector3.new(0, -0.35, 0)
+	t1.Parent = root
+	local flightTrail = Instance.new("Trail")
+	flightTrail.Attachment0 = t0
+	flightTrail.Attachment1 = t1
+	flightTrail.Lifetime = 0.35
+	flightTrail.LightEmission = 1
+	flightTrail.FaceCamera = true
+	flightTrail.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(0.4, baitColor), ColorSequenceKeypoint.new(1, baitColor:Lerp(Color3.fromRGB(80, 180, 255), 0.5)) })
+	flightTrail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	flightTrail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0) })
+	flightTrail.Parent = root
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.LightEmission = 1
+	sparks.Color = ColorSequence.new(Color3.new(1, 1, 1), baitColor)
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Lifetime = NumberRange.new(0.25, 0.5)
+	sparks.Speed = NumberRange.new(1, 3)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Rate = 60
+	sparks.Parent = root
+	local glow = Instance.new("PointLight")
+	glow.Color = baitColor
+	glow.Range = 10
+	glow.Brightness = 2
+	glow.Parent = root
+	cast.FlightFx = { flightTrail, sparks, glow }
+	do
+		-- 손에서 퍼지는 빛 고리 2겹
+		for k = 0, 1 do
+			local ring = Instance.new("Part")
+			ring.Anchored = true
+			ring.CanCollide = false
+			ring.CanQuery = false
+			ring.CastShadow = false
+			ring.Shape = Enum.PartType.Cylinder
+			ring.Material = Enum.Material.Neon
+			ring.Color = if k == 0 then Color3.new(1, 1, 1) else baitColor
+			ring.Transparency = 0.2
+			ring.Size = Vector3.new(0.1, 0.8, 0.8)
+			local ringDir = (info.Surface - info.Start)
+			ringDir = if ringDir.Magnitude > 0.1 then ringDir.Unit else Vector3.new(0, 0, -1)
+			ring.CFrame = CFrame.lookAt(info.Start, info.Start + ringDir) * CFrame.Angles(0, math.rad(90), 0)
+			ring.Parent = fxFolder
+			TweenService:Create(ring, TweenInfo.new(0.35 + k * 0.15, Enum.EasingStyle.Quad), { Size = Vector3.new(0.1, 6 + k * 3, 6 + k * 3), Transparency = 1 }):Play()
+			task.delay(0.6, function()
+				ring:Destroy()
+			end)
+		end
 	end
 
 	local start, surface = info.Start, info.Surface
@@ -423,6 +486,16 @@ local function onBaitFx(info)
 		elseif t < flight + sink then
 			if not splashed then
 				splashed = true
+				-- 날아가는 이펙트 끄기 (물속에서는 물 가르기 이펙트)
+				for _, fx in cast.FlightFx or {} do
+					if fx:IsA("Trail") then
+						fx.Enabled = false
+					elseif fx:IsA("ParticleEmitter") then
+						fx.Rate = 0
+					else
+						fx:Destroy()
+					end
+				end
 				splash(surface + Vector3.new(0, 0.3, 0))
 				DiveFx.Splash(fxFolder, surface + Vector3.new(0, 0.3, 0), power)
 				cast.Dive = DiveFx.new(bait, fxFolder)

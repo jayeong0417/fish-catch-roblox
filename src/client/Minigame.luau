@@ -1,7 +1,9 @@
 --!nocheck
--- 타이밍 클릭 미니게임 (화면 아래 가로 레고 막대).
--- 하얀 바늘이 왔다 갔다 하고, 초록 칸 안에 있을 때 클릭(터치 / 스페이스 / F)하면 성공.
--- 3번 맞히면 낚기 성공, 한 번이라도 빗나가면 물고기가 도망간다. 글씨 없이 막대와 스터드 3개로만 보여준다.
+-- 리듬 노트 미니게임.
+-- 화면 가운데 넓은 곳에 동그란 노트가 차례로 생긴다. 노트 안쪽에서 하얀 선 원이 점점 커지고,
+-- 그 원이 노트 테두리와 딱 겹칠 때 노트를 누르면(마우스/터치, 또는 스페이스/F 로 가장 먼저 나온 노트) 성공.
+-- 너무 빨리 누르거나 지나가 버리면 놓침. 허용된 것보다 많이 놓치면 물고기가 도망간다.
+-- 글씨 대신 노트 번호, 위쪽 진행 점, 하트(남은 실수)로만 보여준다.
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -13,69 +15,46 @@ local Rarities = require(Shared.Rarities)
 
 local Minigame = {}
 
-local BAR_W = 560
-local PAUSE = 0.4 -- 맞힌 뒤 다음 칸이 나오기까지 (서버 MinSeconds 보다 길게)
+local NOTE = 104 -- 노트 지름 (픽셀)
 
 function Minigame.new(gui, Kit)
-	local T = Kit.Theme
 	local self = {}
 	local active = nil
 
-	local root = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.fromOffset(BAR_W, 130), BackgroundTransparency = 1, Visible = false, Parent = gui })
-	Kit.autoScale(root)
+	-- 노트가 생기는 곳 (화면 가운데 넓게)
+	local field = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.62, 0.52), BackgroundTransparency = 1, Visible = false, ZIndex = 20, Parent = gui })
+	-- 위쪽: 진행 점 + 하트
+	local topBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 20), Size = UDim2.fromOffset(600, 44), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	Kit.autoScale(topBar)
+	local dotsFrame = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(1, -120, 0, 26), BackgroundTransparency = 1, Parent = topBar })
+	local dotsLayout = Kit.list(dotsFrame, 6, true)
+	dotsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	local heartsLabel = Kit.label(topBar, "", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 26), Size = UDim2.fromOffset(200, 20), TextStrokeTransparency = 0.3 })
 
-	-- 맞힌 횟수: 레고 스터드 3개
-	local dots = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(160, 40), BackgroundTransparency = 1, Parent = root })
-	local dotLayout = Kit.list(dots, 16, true)
-	dotLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	local dotFrames = {}
-	for i = 1, Fishing.Hits do
-		local d = Kit.new("Frame", { Size = UDim2.fromOffset(36, 36), BackgroundColor3 = Color3.fromRGB(60, 64, 72), LayoutOrder = i, Parent = dots })
-		Kit.corner(d, 100)
-		Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = d })
-		local inner = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.55, 0.55), BackgroundColor3 = Color3.fromRGB(80, 85, 95), Parent = d })
-		Kit.corner(inner, 100)
-		dotFrames[i] = { Outer = d, Inner = inner }
+	local function scaleNote()
+		-- 화면이 작으면 노트도 작게
+		local cam = workspace.CurrentCamera
+		return math.clamp((cam and cam.ViewportSize.Y or 820) / 820, 0.6, 1.2)
 	end
 
-	local bar = Kit.new("Frame", { Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = root })
-	Kit.corner(bar, 8)
-	local barStroke = Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 4, Parent = bar })
-	local track = Kit.new("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), BackgroundColor3 = Color3.fromRGB(25, 80, 150), Parent = bar })
-	Kit.brick(track, 10, true)
-	local zone = Kit.new("Frame", { AnchorPoint = Vector2.new(0, 0), Size = UDim2.new(0.2, 0, 1, 0), BackgroundColor3 = T.Green, ZIndex = 3, Parent = track })
-	Kit.brick(zone, 10)
-	local needle = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 26), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6, Parent = track })
-	Kit.corner(needle, 4)
-	Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = needle })
-
-	local function setDots(n, rarityColor)
-		for i, d in dotFrames do
-			local on = i <= n
-			d.Outer.BackgroundColor3 = if on then Kit.Darker(rarityColor, 0.15) else Color3.fromRGB(60, 64, 72)
-			d.Inner.BackgroundColor3 = if on then Kit.Lighter(rarityColor, 0.25) else Color3.fromRGB(80, 85, 95)
-		end
-	end
-
-	local function stop(success)
-		if not active then
+	local function finish(state, success)
+		if active ~= state then
 			return
 		end
-		local state = active
+		active = nil
 		state.Conn:Disconnect()
 		state.InputConn:Disconnect()
-		active = nil
-		if not success then
-			-- 빗나감: 막대가 빨갛게 흔들리고 사라짐
-			zone.BackgroundColor3 = T.Red
-			local p = root.Position
-			for i = 1, 4 do
-				root.Position = p + UDim2.fromOffset(if i % 2 == 0 then 8 else -8, 0)
-				task.wait(0.04)
+		task.delay(if success then 0.25 else 0.35, function()
+			if active == nil then
+				field.Visible = false
+				topBar.Visible = false
 			end
-			root.Position = p
-		end
-		root.Visible = false
+			for _, n in state.Notes do
+				if n.Frame.Parent then
+					n.Frame:Destroy()
+				end
+			end
+		end)
 		state.OnDone(success)
 	end
 
@@ -85,10 +64,17 @@ function Minigame.new(gui, Kit)
 
 	function self.Cancel()
 		if active then
-			active.Conn:Disconnect()
-			active.InputConn:Disconnect()
+			local state = active
 			active = nil
-			root.Visible = false
+			state.Conn:Disconnect()
+			state.InputConn:Disconnect()
+			for _, n in state.Notes do
+				if n.Frame.Parent then
+					n.Frame:Destroy()
+				end
+			end
+			field.Visible = false
+			topBar.Visible = false
 		end
 	end
 
@@ -99,80 +85,184 @@ function Minigame.new(gui, Kit)
 		local rng = Random.new()
 		local state = {
 			OnDone = onDone,
+			Notes = {},
+			Spawned = 0,
 			Hits = 0,
-			Pos = 0,
-			Dir = 1,
-			PausedUntil = os.clock() + 0.5,
+			Misses = 0,
+			Stage = 0,
 			Started = os.clock(),
+			NextSpawn = os.clock() + 0.6,
 		}
 		active = state
-		barStroke.Color = Kit.Darker(rarity.Color, 0.6)
-		setDots(0, rarity.Color)
 
-		local function placeZone()
-			state.ZoneStart = rng:NextNumber(0.05, 0.95 - params.ZoneSize)
-			zone.Size = UDim2.new(params.ZoneSize, 0, 1, 0)
-			zone.Position = UDim2.new(state.ZoneStart, 0, 0, 0)
-			zone.BackgroundColor3 = T.Green
+		-- 진행 점 (노트 수만큼)
+		Kit.clear(dotsFrame)
+		local dots = {}
+		for i = 1, params.Notes do
+			local d = Kit.new("Frame", { Size = UDim2.fromOffset(22, 22), BackgroundColor3 = Color3.fromRGB(60, 64, 72), LayoutOrder = i, Parent = dotsFrame })
+			Kit.corner(d, 100)
+			Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 2.5, Parent = d })
+			dots[i] = d
 		end
-		placeZone()
-		root.Visible = true
+		local function updateHearts()
+			heartsLabel.Text = string.rep("❤", params.Misses - state.Misses + 1)
+		end
+		updateHearts()
+		field.Visible = true
+		topBar.Visible = true
 
-		local function press()
-			if active ~= state or os.clock() < state.PausedUntil then
-				return
-			end
-			local inside = state.Pos >= state.ZoneStart and state.Pos <= state.ZoneStart + params.ZoneSize
-			if not inside then
-				task.spawn(stop, false)
-				return
-			end
-			state.Hits += 1
-			setDots(state.Hits, rarity.Color)
-			local d = dotFrames[state.Hits].Outer
-			d.Size = UDim2.fromOffset(48, 48)
-			TweenService:Create(d, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(36, 36) }):Play()
-			zone.BackgroundColor3 = T.Yellow
-			if onHit then
-				task.spawn(onHit, state.Hits)
-			end
-			if state.Hits >= Fishing.Hits then
-				task.delay(0.15, stop, true)
-				state.PausedUntil = math.huge
-				return
-			end
-			state.PausedUntil = os.clock() + PAUSE
-			task.delay(PAUSE * 0.6, function()
-				if active == state then
-					placeZone()
+		local lastPos = {}
+		local function spawnNote()
+			state.Spawned += 1
+			local index = state.Spawned
+			local size = NOTE * scaleNote()
+			-- 바로 전 노트들과 너무 붙지 않는 자리
+			local pos
+			for _ = 1, 12 do
+				pos = Vector2.new(rng:NextNumber(0.08, 0.92), rng:NextNumber(0.1, 0.9))
+				local ok = true
+				for _, p in lastPos do
+					if (p - pos).Magnitude < 0.22 then
+						ok = false
+					end
 				end
+				if ok then
+					break
+				end
+			end
+			table.insert(lastPos, pos)
+			if #lastPos > 2 then
+				table.remove(lastPos, 1)
+			end
+
+			local frame = Kit.new("TextButton", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(pos.X, pos.Y),
+				Size = UDim2.fromOffset(size, size),
+				BackgroundColor3 = rarity.Color,
+				BackgroundTransparency = 0.25,
+				AutoButtonColor = false,
+				Text = "",
+				ZIndex = 30 - (index % 10),
+				Parent = field,
+			})
+			Kit.corner(frame, 1000)
+			local stroke = Kit.new("UIStroke", { Color = Color3.fromRGB(15, 15, 20), Thickness = 5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = frame })
+			-- 가운데 레고 스터드 + 번호
+			local stud = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.46, 0.46), BackgroundColor3 = Kit.Lighter(rarity.Color, 0.35), ZIndex = frame.ZIndex, Parent = frame })
+			Kit.corner(stud, 1000)
+			Kit.new("UIStroke", { Color = Kit.Darker(rarity.Color, 0.5), Thickness = 2, Parent = stud })
+			local num = Kit.label(stud, tostring(index), { Size = UDim2.fromScale(1, 1), ZIndex = frame.ZIndex, TextStrokeTransparency = 0 })
+			num:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 30
+			-- 안쪽에서 커지는 하얀 선 원
+			local ring = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.15, 0.15), BackgroundTransparency = 1, ZIndex = frame.ZIndex + 1, Parent = frame })
+			Kit.corner(ring, 1000)
+			local ringStroke = Kit.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 4, Parent = ring })
+			local note = { Frame = frame, Ring = ring, RingStroke = ringStroke, Stroke = stroke, Born = os.clock(), Index = index, Done = false }
+			table.insert(state.Notes, note)
+			frame.Activated:Connect(function()
+				self.Press(state, note)
 			end)
+			-- 뿅 나타나기
+			local s = Kit.new("UIScale", { Scale = 0.4, Parent = frame })
+			TweenService:Create(s, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+			note.Scale = s
 		end
 
+		local function resolve(note, hit)
+			note.Done = true
+			local d = dots[note.Index]
+			if hit then
+				state.Hits += 1
+				d.BackgroundColor3 = Kit.Lighter(rarity.Color, 0.2)
+				note.Frame.BackgroundColor3 = Color3.fromRGB(120, 255, 140)
+				note.RingStroke.Color = Color3.fromRGB(255, 255, 160)
+				TweenService:Create(note.Scale, TweenInfo.new(0.2), { Scale = 1.35 }):Play()
+			else
+				state.Misses += 1
+				d.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+				note.Frame.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+				note.RingStroke.Transparency = 1
+				TweenService:Create(note.Scale, TweenInfo.new(0.2), { Scale = 0.7 }):Play()
+				updateHearts()
+			end
+			TweenService:Create(note.Frame, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(note.Stroke, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+			task.delay(0.3, function()
+				note.Frame:Destroy()
+			end)
+			-- 물고기가 다가오는 단계 (맞힌 노트 비율로 1~3)
+			local stage = math.floor(state.Hits / params.Notes * 3 + 1e-6)
+			if stage > state.Stage then
+				state.Stage = stage
+				if onHit then
+					task.spawn(onHit, stage)
+				end
+			end
+			if state.Misses > params.Misses then
+				finish(state, false)
+			elseif state.Hits + state.Misses >= params.Notes then
+				finish(state, true)
+			end
+		end
+
+		function self.Press(st, note)
+			if active ~= st or note.Done then
+				return
+			end
+			local t = os.clock() - note.Born
+			if math.abs(t - params.GrowTime) <= params.Window then
+				resolve(note, true)
+			elseif t < params.GrowTime * 0.45 then
+				return -- 막 나온 노트를 실수로 누른 건 봐줌
+			else
+				resolve(note, false)
+			end
+		end
+
+		-- 키보드: 가장 먼저 나온 노트
 		state.InputConn = UserInputService.InputBegan:Connect(function(input, processed)
 			if processed then
 				return
 			end
-			local t = input.UserInputType
-			if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.F then
-				press()
+			if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.Z or input.KeyCode == Enum.KeyCode.X then
+				for _, n in state.Notes do
+					if not n.Done then
+						self.Press(state, n)
+						break
+					end
+				end
 			end
 		end)
 
-		state.Conn = RunService.RenderStepped:Connect(function(dt)
-			dt = math.min(dt, 0.1)
-			-- 바늘 왔다 갔다
-			state.Pos += state.Dir * params.Speed * dt
-			if state.Pos >= 1 then
-				state.Pos = 1
-				state.Dir = -1
-			elseif state.Pos <= 0 then
-				state.Pos = 0
-				state.Dir = 1
+		state.Conn = RunService.RenderStepped:Connect(function()
+			if active ~= state then
+				return
 			end
-			needle.Position = UDim2.new(state.Pos, 0, 0.5, 0)
-			if os.clock() - state.Started > Fishing.ClientTimeLimit then
-				task.spawn(stop, false)
+			local now = os.clock()
+			if state.Spawned < params.Notes and now >= state.NextSpawn then
+				state.NextSpawn = now + params.Interval
+				spawnNote()
+			end
+			for _, n in state.Notes do
+				if not n.Done then
+					local a = (now - n.Born) / params.GrowTime
+					-- 하얀 원: 작게 시작 -> 1 일 때 노트 테두리와 딱 맞음
+					local scale = 0.15 + 0.85 * math.min(a, 1.35)
+					n.Ring.Size = UDim2.fromScale(scale, scale)
+					local close = math.abs(now - n.Born - params.GrowTime) <= params.Window
+					n.RingStroke.Color = if close then Color3.fromRGB(255, 240, 120) else Color3.new(1, 1, 1)
+					n.Stroke.Color = if close then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(15, 15, 20)
+					if now - n.Born > params.GrowTime + params.Window then
+						resolve(n, false) -- 지나가 버림
+						if active ~= state then
+							return
+						end
+					end
+				end
+			end
+			if now - state.Started > Fishing.ClientTimeLimit then
+				finish(state, false)
 			end
 		end)
 	end

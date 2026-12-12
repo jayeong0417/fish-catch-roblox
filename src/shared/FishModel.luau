@@ -687,6 +687,101 @@ local function rarityOrnaments(m, f, s, info, c, body)
 	end
 end
 
+-------------------------------------------------------------------------------
+-- 특성 (금, 다이아, 에메랄드, 다크, 빛, 무지개, 천상): 몸 재질/색이 바뀌고 빛이 난다
+-------------------------------------------------------------------------------
+local function applyMutation(model, body, mutationId)
+	local i = 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") and d.Color ~= BLACK and d.Color ~= WHITE then
+			i += 1
+			local neon = d.Material == Enum.Material.Neon
+			if mutationId == "Gold" then
+				if not neon then
+					d.Material = Enum.Material.Foil
+					d.Color = d.Color:Lerp(GOLD, 0.65)
+				end
+			elseif mutationId == "Diamond" then
+				if not neon then
+					d.Material = Enum.Material.Glass
+					d.Color = d.Color:Lerp(Color3.fromRGB(200, 245, 255), 0.6)
+					d.Transparency = math.max(d.Transparency, 0.25)
+				end
+			elseif mutationId == "Emerald" then
+				if not neon then
+					d.Material = Enum.Material.Glass
+					d.Color = d.Color:Lerp(Color3.fromRGB(30, 200, 100), 0.6)
+					d.Transparency = math.max(d.Transparency, 0.12)
+				end
+			elseif mutationId == "Dark" then
+				if neon then
+					d.Color = Color3.fromRGB(170, 60, 255)
+				else
+					d.Material = Enum.Material.SmoothPlastic
+					d.Color = d.Color:Lerp(Color3.fromRGB(25, 15, 40), 0.75)
+				end
+			elseif mutationId == "Light" then
+				d.Color = d.Color:Lerp(Color3.fromRGB(255, 252, 230), 0.7)
+				if neon then
+					d.Color = Color3.fromRGB(255, 230, 120)
+				end
+			elseif mutationId == "Rainbow" then
+				d.Color = RAINBOW[i % #RAINBOW + 1]
+			elseif mutationId == "Celestial" then
+				if neon then
+					d.Color = Color3.fromRGB(255, 225, 120)
+				else
+					d.Material = Enum.Material.Glass
+					d.Color = d.Color:Lerp(Color3.fromRGB(215, 230, 255), 0.7)
+					d.Transparency = math.max(d.Transparency, 0.1)
+				end
+			end
+		end
+	end
+	-- 특성마다 빛 / 반짝이 / 연기
+	local colors = {
+		Gold = GOLD,
+		Diamond = Color3.fromRGB(190, 240, 255),
+		Emerald = Color3.fromRGB(60, 230, 130),
+		Dark = Color3.fromRGB(150, 60, 255),
+		Light = Color3.fromRGB(255, 250, 220),
+		Rainbow = Color3.fromRGB(255, 120, 220),
+		Celestial = Color3.fromRGB(220, 230, 255),
+	}
+	local color = colors[mutationId] or WHITE
+	local shine = Instance.new("ParticleEmitter")
+	shine.Name = "MutationShine"
+	shine.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	shine.LightEmission = 1
+	shine.Color = if mutationId == "Rainbow"
+		then ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.5, RAINBOW[4]), ColorSequenceKeypoint.new(1, RAINBOW[6]) })
+		else ColorSequence.new(color)
+	shine.Rate = 6
+	shine.Lifetime = NumberRange.new(0.6, 1.2)
+	shine.Speed = NumberRange.new(0.5, 2)
+	shine.SpreadAngle = Vector2.new(180, 180)
+	shine.Size = NumberSequence.new(0.35)
+	shine.Parent = body
+	if mutationId == "Dark" then
+		local smoke = Instance.new("Smoke")
+		smoke.Color = Color3.fromRGB(60, 20, 90)
+		smoke.Opacity = 0.2
+		smoke.RiseVelocity = 1
+		smoke.Parent = body
+	elseif mutationId == "Light" or mutationId == "Celestial" or mutationId == "Rainbow" then
+		local light = Instance.new("PointLight")
+		light.Color = color
+		light.Range = 12
+		light.Brightness = 2.5
+		light.Parent = body
+		if mutationId == "Celestial" then
+			local sparkles = Instance.new("Sparkles")
+			sparkles.SparkleColor = Color3.fromRGB(255, 240, 180)
+			sparkles.Parent = body
+		end
+	end
+end
+
 function FishModel.Build(fish, showLabel: boolean?)
 	local rarity = Rarities.List[fish.Rarity]
 	local scale = fish.Scale
@@ -735,6 +830,9 @@ function FishModel.Build(fish, showLabel: boolean?)
 					d.Material = Enum.Material.Glass
 				end
 			end
+		end
+		if fish.Mutation then
+			applyMutation(model, body, fish.Mutation)
 		end
 	end
 

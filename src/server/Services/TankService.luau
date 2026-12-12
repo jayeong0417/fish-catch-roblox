@@ -83,7 +83,7 @@ function TankService.AddFish(player: Player, fishId: string): boolean
 	local fish = Biomes.GetFish(fishId)
 	local uid = S.DataService.NewUid(data)
 	data.Fish[uid] = fishId
-	data.Index[fishId] = true
+	data.Index[if fish and fish.BaseId then fish.BaseId else fishId] = true -- 도감은 특성 없이
 	data.TotalCaught += 1
 	if fish and fish.Rarity > data.BestRarity then
 		data.BestRarity = fish.Rarity

@@ -1,22 +1,25 @@
 --!nocheck
--- 타이밍 클릭 미니게임 설정.
--- 물고기가 미끼에 다가오는 동안 가로 막대 위를 하얀 바늘이 왔다 갔다 한다.
--- 바늘이 초록 칸 안에 있을 때 클릭하면 성공. 3번 다 성공하면 낚기, 한 번이라도 놓치면 물고기가 도망간다.
--- 좋은 등급일수록 초록 칸이 작고 바늘이 빠르다.
+-- 리듬 노트 미니게임 설정.
+-- 화면에 동그란 노트가 차례로 생기고, 노트 안쪽에서 작은 원(선)이 점점 커진다.
+-- 작은 원이 노트 테두리와 겹칠 때 노트를 클릭(터치 / 스페이스 / F)하면 성공.
+-- 등급이 낮으면 노트가 몇 개 없고, 높을수록 노트가 많고 빠르고 판정이 빡빡하다.
+-- 허용된 실수(Misses)보다 많이 놓치면 물고기가 도망간다.
 local Fishing = {}
 
-Fishing.Hits = 3 -- 맞혀야 하는 횟수
-Fishing.ClientTimeLimit = 25
-Fishing.ServerTimeout = 40
--- 서버 확인용: 3번을 맞히려면 아무리 빨라도 이만큼은 걸린다
+Fishing.ClientTimeLimit = 40
+Fishing.ServerTimeout = 50
+-- 서버 확인용: 노트를 다 치려면 아무리 빨라도 이만큼은 걸린다
 Fishing.MinSeconds = 1.0
 
 function Fishing.Params(fish)
 	local r = fish.Rarity - 1
 	local b = fish.Biome - 1
 	return {
-		ZoneSize = math.max(0.07, 0.26 - r * 0.017), -- 초록 칸 크기 (막대 비율)
-		Speed = 0.7 + r * 0.15 + b * 0.04, -- 바늘이 1초에 움직이는 양 (막대 비율)
+		Notes = 3 + math.floor(r * 0.75 + b * 0.15), -- 일반 3개 ~ 무한 12개 정도
+		GrowTime = math.max(0.7, 1.3 - r * 0.045 - b * 0.01), -- 작은 원이 노트 크기가 되기까지 (초)
+		Interval = math.max(0.36, 0.78 - r * 0.032), -- 노트 사이 간격 (초)
+		Window = math.max(0.1, 0.22 - r * 0.009), -- 판정 허용 (초, 앞뒤)
+		Misses = if r >= 6 then 2 else 1, -- 놓쳐도 되는 노트 수
 	}
 end
 

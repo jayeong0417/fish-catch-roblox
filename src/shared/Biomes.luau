@@ -2,6 +2,7 @@
 -- 바이옴(깊이 구간)과 바이옴별 물고기 목록.
 -- 미끼가 내려간 깊이(스터드 = m)로 바이옴이 정해지고, 그 바이옴의 물고기 중에서 등급 확률로 뽑는다.
 -- 물고기 목록의 순서 = 등급 순서 (Rarities.luau 의 12등급)
+local Mutations = require(script.Parent.Mutations)
 local Rarities = require(script.Parent.Rarities)
 
 local Biomes = {}
@@ -199,8 +200,68 @@ for biomeIndex, biome in Biomes.List do
 	end
 end
 
+-- 특성 붙은 물고기 ("Reef_3@Gold", "Reef_3@Huge", "Reef_3@Gold@Huge") 는
+-- 원래 물고기를 복사해서 이름 앞에 특성, 색, 크기, 수입을 바꾼 것
+local mutated = {}
 function Biomes.GetFish(id: string)
-	return Biomes.FishById[id]
+	local fish = Biomes.FishById[id]
+	if fish or typeof(id) ~= "string" then
+		return fish
+	end
+	if mutated[id] then
+		return mutated[id]
+	end
+	local parts = string.split(id, "@")
+	local base = Biomes.FishById[parts[1]]
+	if not base then
+		return nil
+	end
+	local color, size
+	for i = 2, #parts do
+		local m = Mutations.ById[parts[i]]
+		if m and m.Group == "Color" then
+			color = m
+		elseif m and m.Group == "Size" then
+			size = m
+		end
+	end
+	if not color and not size then
+		return base
+	end
+	local copy = table.clone(base)
+	copy.Id = id
+	copy.BaseId = base.Id
+	copy.BaseName = base.Name
+	local mult = 1
+	local prefix = ""
+	if size then
+		copy.Size = size.Id
+		copy.Scale = base.Scale * size.Scale
+		mult *= size.Mult
+		prefix = size.Prefix .. " "
+	end
+	if color then
+		copy.Mutation = color.Id
+		copy.Color = color.Color
+		mult *= color.Mult
+		prefix ..= color.Prefix .. " "
+	end
+	copy.Name = prefix .. base.Name
+	copy.Income = math.floor(base.Income * mult + 0.5)
+	mutated[id] = copy
+	return copy
+end
+
+-- 특성을 붙인 id 만들기 (색 특성, 크기 특성 둘 다 없어도 됨)
+function Biomes.MutatedId(baseId: string, color, size): string
+	local id = baseId
+	if color then
+		id ..= "@" .. color.Id
+	end
+	if size then
+		id ..= "@" .. size.Id
+	end
+	return id
 end
 
 function Biomes.ForDepth(depth: number)

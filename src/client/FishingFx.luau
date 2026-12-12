@@ -24,6 +24,7 @@ local Layout = require(Shared.Layout)
 local FishModel = require(Shared.FishModel)
 local Format = require(Shared.Format)
 local Fishing = require(Shared.Fishing)
+local Mutations = require(Shared.Mutations)
 local DiveFx = require(script.Parent:WaitForChild("DiveFx"))
 
 local FishingFx = {}
@@ -307,7 +308,7 @@ local function revealLabels(model, fish)
 		bb.Size = UDim2.fromOffset(0, 0)
 		bb.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
 		bb.Parent = root
-		TweenService:Create(bb, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(300, height) }):Play()
+		TweenService:Create(bb, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(if height == 40 then 420 else 300, height) }):Play()
 		return bb
 	end
 	local function text(bb, str, color, rich)
@@ -327,7 +328,14 @@ local function revealLabels(model, fish)
 	local top = board(size.Y / 2 + 2.2, 54)
 	local nameLabel = text(top, fish.Name, rarity.Color)
 	local bottomBoard = board(-(size.Y / 2 + 1.8), 40)
-	text(bottomBoard, string.format('<font color="#%s">%s</font>  <font color="#96FFAA">💵 %s/초</font>', rarity.Color:ToHex(), rarity.Name, Format.Number(fish.Income)), Color3.new(1, 1, 1), true)
+	local mutation = fish.Mutation and Mutations.ById[fish.Mutation]
+	local mutText = ""
+	for _, m in { fish.Size and Mutations.ById[fish.Size], mutation } do
+		if m then
+			mutText ..= string.format('  <font color="#%s">✨%s x%s</font>', m.Color:Lerp(Color3.new(1, 1, 1), 0.2):ToHex(), m.Name, tostring(m.Mult))
+		end
+	end
+	text(bottomBoard, string.format('<font color="#%s">%s</font>%s  <font color="#96FFAA">💵 %s/초</font>', rarity.Color:ToHex(), rarity.Name, mutText, Format.Number(fish.Income)), Color3.new(1, 1, 1), true)
 	if rarity.Rainbow then
 		task.spawn(function()
 			while nameLabel.Parent do

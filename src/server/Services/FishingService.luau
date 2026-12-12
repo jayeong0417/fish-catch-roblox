@@ -13,6 +13,7 @@ local Rarities = require(Shared.Rarities)
 local Remotes = require(Shared.Remotes)
 local Layout = require(Shared.Layout)
 local Fishing = require(Shared.Fishing)
+local Mutations = require(Shared.Mutations)
 
 local FishingService = {}
 local S
@@ -79,7 +80,8 @@ local function finish(player: Player, success: boolean, reason: string?)
 	end
 	local rarity = Rarities.List[fish.Rarity]
 	if success then
-		if fish.Rarity >= FishingService.AnnounceRarity then
+		local mutation = fish.Mutation and Mutations.ById[fish.Mutation]
+		if fish.Rarity >= FishingService.AnnounceRarity or (mutation and mutation.Weight <= 6) or fish.Size == "Cosmic" then
 			S.DataService.NotifyAll(string.format("✨ %s님이 %s 등급 [%s]을(를) 낚았어요! (%s)", player.DisplayName, rarity.Name, fish.Name, f.Biome.Name), "rare")
 		end
 	elseif reason == "full" then
@@ -132,6 +134,13 @@ local function onThrow(player: Player, power)
 	local depth = math.clamp(Fishing.DepthFor(Gym.MaxDepth(Gym.UsedStrength(data)), power), 6, Biomes.MaxDepth - 5) -- 힘 조절 + 게이지 칸 (칸마다 1m)
 	local biome = Biomes.ForDepth(depth)
 	local fish = Biomes.Roll(biome, S.PlayerState.Luck(player, data), rng)
+	-- 특성: 파워 게이지 칸이 높을수록 잘 붙는다
+	local step = math.clamp(math.round(power * Fishing.GaugeSteps), 1, Fishing.GaugeSteps)
+	local mutation = Mutations.Roll(step, Fishing.GaugeSteps, rng)
+	local sizeMutation = Mutations.RollSize(step, Fishing.GaugeSteps, rng)
+	if mutation or sizeMutation then
+		fish = Biomes.GetFish(Biomes.MutatedId(fish.Id, mutation, sizeMutation)) or fish
+	end
 	local column = Layout.BaitColumn(hrp.Position)
 	local surface = column + Vector3.new(0, -1.5, 0)
 	local baitPos = column + Vector3.new(0, -depth, 0)

@@ -449,6 +449,80 @@ local function onBaitFx(info)
 	glow.Brightness = 2
 	glow.Parent = root
 	cast.FlightFx = { flightTrail, sparks, glow }
+	-- 무지개 미끼는 꼬리도 무지개
+	if baitInfo.Rainbow then
+		flightTrail.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 60, 60)),
+			ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 160, 30)),
+			ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 230, 50)),
+			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(60, 220, 90)),
+			ColorSequenceKeypoint.new(0.8, Color3.fromRGB(60, 140, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 80, 255)),
+		})
+	end
+	-- 미끼 주위를 빙글빙글 도는 빛 구슬 (좋은 미끼일수록 많이), 각자 빛 꼬리
+	local orbiters = {}
+	local orbitCount = 2 + math.floor((baitInfo.Tier or 1) / 3)
+	for i = 1, orbitCount do
+		local orb = Instance.new("Part")
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CanQuery = false
+		orb.CastShadow = false
+		orb.Shape = Enum.PartType.Ball
+		orb.Material = Enum.Material.Neon
+		orb.Size = Vector3.one * 0.35
+		orb.Color = if i % 2 == 0 then Color3.new(1, 1, 1) else baitColor
+		orb.CFrame = root.CFrame
+		local oa0 = Instance.new("Attachment")
+		oa0.Position = Vector3.new(0, 0.15, 0)
+		oa0.Parent = orb
+		local oa1 = Instance.new("Attachment")
+		oa1.Position = Vector3.new(0, -0.15, 0)
+		oa1.Parent = orb
+		local otrail = Instance.new("Trail")
+		otrail.Attachment0 = oa0
+		otrail.Attachment1 = oa1
+		otrail.Lifetime = 0.25
+		otrail.LightEmission = 1
+		otrail.FaceCamera = true
+		otrail.Color = ColorSequence.new(orb.Color, baitColor)
+		otrail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+		otrail.Parent = orb
+		orb.Parent = fxFolder
+		table.insert(orbiters, orb)
+		table.insert(cast.FlightFx, orb)
+	end
+	cast.Orbiters = orbiters
+	-- 손에서 터지는 반짝이 폭발
+	do
+		local holder = Instance.new("Part")
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanQuery = false
+		holder.Transparency = 1
+		holder.Size = Vector3.one * 0.2
+		holder.CFrame = CFrame.new(info.Start)
+		holder.Parent = fxFolder
+		local pop = Instance.new("ParticleEmitter")
+		pop.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pop.LightEmission = 1
+		pop.Color = ColorSequence.new(Color3.new(1, 1, 1), baitColor)
+		pop.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+		pop.Lifetime = NumberRange.new(0.3, 0.6)
+		pop.Speed = NumberRange.new(10, 22)
+		pop.Drag = 4
+		pop.SpreadAngle = Vector2.new(180, 180)
+		pop.Rate = 0
+		pop.Parent = holder
+		pop:Emit(30 + (baitInfo.Tier or 1) * 4)
+		task.delay(0.8, function()
+			holder:Destroy()
+		end)
+	end
+	if isMine then
+		camFov = defaultFov + 16 -- 휙! 화면이 확 넓어졌다가 돌아옴
+	end
 	do
 		-- 손에서 퍼지는 빛 고리 2겹
 		for k = 0, 1 do
@@ -483,6 +557,36 @@ local function onBaitFx(info)
 		if t < flight then
 			local a = t / flight
 			pos = start:Lerp(surface, a) + Vector3.new(0, 24 * a * (1 - a), 0)
+			-- 빛 구슬이 미끼 주위를 돈다
+			for i, orb in cast.Orbiters or {} do
+				local ang = t * 14 + i / #cast.Orbiters * math.pi * 2
+				local r = 1.1 + 0.3 * math.sin(t * 9 + i)
+				orb.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * r, math.sin(ang * 0.7) * 0.6, math.sin(ang) * r))
+			end
+			-- 잔상 (빛 방울이 남았다가 사라짐)
+			cast.GhostT = (cast.GhostT or 0) + dt
+			if cast.GhostT > 0.04 then
+				cast.GhostT = 0
+				local ghost = Instance.new("Part")
+				ghost.Anchored = true
+				ghost.CanCollide = false
+				ghost.CanQuery = false
+				ghost.CastShadow = false
+				ghost.Shape = Enum.PartType.Ball
+				ghost.Material = Enum.Material.Neon
+				ghost.Color = baitColor
+				ghost.Transparency = 0.35
+				ghost.Size = Vector3.one * 0.9
+				ghost.CFrame = CFrame.new(pos)
+				ghost.Parent = fxFolder
+				TweenService:Create(ghost, TweenInfo.new(0.3), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
+				task.delay(0.32, function()
+					ghost:Destroy()
+				end)
+			end
+			if isMine then
+				camFov = defaultFov + 16 * (1 - a)
+			end
 		elseif t < flight + sink then
 			if not splashed then
 				splashed = true
@@ -497,6 +601,11 @@ local function onBaitFx(info)
 					end
 				end
 				splash(surface + Vector3.new(0, 0.3, 0))
+				task.delay(0.1, splash, surface + Vector3.new(0, 0.35, 0), baitColor)
+				cast.Orbiters = nil
+				if isMine then
+					camFov = defaultFov
+				end
 				DiveFx.Splash(fxFolder, surface + Vector3.new(0, 0.3, 0), power)
 				cast.Dive = DiveFx.new(bait, fxFolder)
 				if isMine then

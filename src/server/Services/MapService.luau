@@ -29,7 +29,8 @@ local function part(props)
 	p.Anchored = true
 	for k, v in props do
 		if k == "Mat" then
-			p:SetAttribute("Mat", v) -- 자연 재질 (Lego.Apply 가 적용)
+			-- 맵은 전부 레고 재질 (자연 재질 이름은 무시, 색만 씀)
+			continue
 		elseif k ~= "Parent" then
 			p[k] = v
 		end
@@ -260,7 +261,7 @@ local function buildDome()
 		local a = (i + 0.5) / seg * math.pi * 2
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
 		local len = 2 * math.pi * R / seg + 1
-		part({ Name = "BubbleRim", Size = Vector3.new(len, 2, 3), CFrame = CFrame.lookAt(dir * R + Vector3.new(0, 0, 0), Vector3.new(0, 0, 0)), Color = Color3.fromRGB(225, 232, 240), Material = Enum.Material.Metal, Parent = dome })
+		part({ Name = "BubbleRim", Size = Vector3.new(len, 2, 3), CFrame = CFrame.lookAt(dir * R + Vector3.new(0, 0, 0), Vector3.new(0, 0, 0)), Color = Color3.fromRGB(225, 232, 240), Parent = dome })
 		local wlen = 2 * math.pi * Layout.WalkRadius / seg + 1
 		part({ Name = "InvisibleWall", Size = Vector3.new(wlen, 120, 1), CFrame = CFrame.lookAt(dir * Layout.WalkRadius + Vector3.new(0, 60, 0), Vector3.new(0, 60, 0)), Transparency = 1, CanQuery = false, Parent = dome })
 	end
@@ -453,27 +454,6 @@ end
 -------------------------------------------------------------------------------
 -- 깊은 구멍 (바이옴마다 벽 색, 장식이 다름)
 -------------------------------------------------------------------------------
-local WALL_MATERIAL = {
-	Reef = "Rock",
-	Kelp = "Slate",
-	Wreck = "WoodPlanks",
-	Ice = "Glacier",
-	Glow = "Rock",
-	Abyss = "Basalt",
-	Lava = "CrackedLava",
-	Ruins = "Marble",
-}
-local DECOR_MATERIAL = {
-	Reef = "Pebble",
-	Kelp = "Grass",
-	Wreck = "Wood",
-	Ice = "Ice",
-	Glow = "Slate",
-	Abyss = "Basalt",
-	Lava = "Basalt",
-	Ruins = "Brick",
-}
-
 local function buildShaft()
 	local shaft = Instance.new("Folder")
 	shaft.Name = "Shaft"
@@ -489,17 +469,11 @@ local function buildShaft()
 		local bottom = -biome.End
 		local h = top - bottom
 		local y = (top + bottom) / 2
-		local walls = {
-			part({ Name = biome.Id .. "Wall", Size = Vector3.new(outer, h, t), Position = Vector3.new(hc.X, y, hc.Z - hh - t / 2), Color = biome.Wall, Parent = shaft }),
-			part({ Name = biome.Id .. "Wall", Size = Vector3.new(outer, h, t), Position = Vector3.new(hc.X, y, hc.Z + hh + t / 2), Color = biome.Wall, Parent = shaft }),
-			part({ Name = biome.Id .. "Wall", Size = Vector3.new(t, h, hh * 2), Position = Vector3.new(hc.X - hh - t / 2, y, hc.Z), Color = biome.Wall, Parent = shaft }),
-			part({ Name = biome.Id .. "Wall", Size = Vector3.new(t, h, hh * 2), Position = Vector3.new(hc.X + hh + t / 2, y, hc.Z), Color = biome.Wall, Parent = shaft }),
-		}
-
-		-- 바이옴마다 벽 재질 (바위, 나무 난파선, 얼음, 용암...)
-		local wallMat = WALL_MATERIAL[biome.Id] or "Rock"
-		for _, w in walls do
-			w:SetAttribute("Mat", wallMat)
+		do
+			part({ Name = biome.Id .. "Wall", Size = Vector3.new(outer, h, t), Position = Vector3.new(hc.X, y, hc.Z - hh - t / 2), Color = biome.Wall, Parent = shaft })
+			part({ Name = biome.Id .. "Wall", Size = Vector3.new(outer, h, t), Position = Vector3.new(hc.X, y, hc.Z + hh + t / 2), Color = biome.Wall, Parent = shaft })
+			part({ Name = biome.Id .. "Wall", Size = Vector3.new(t, h, hh * 2), Position = Vector3.new(hc.X - hh - t / 2, y, hc.Z), Color = biome.Wall, Parent = shaft })
+			part({ Name = biome.Id .. "Wall", Size = Vector3.new(t, h, hh * 2), Position = Vector3.new(hc.X + hh + t / 2, y, hc.Z), Color = biome.Wall, Parent = shaft })
 		end
 
 		-- 벽 장식 (벽에서 튀어나온 블록)
@@ -520,7 +494,7 @@ local function buildShaft()
 			else
 				pos = Vector3.new(hc.X + hh - size.X / 2 + 0.3, dy, hc.Z + along)
 			end
-			local deco = part({ Name = "Decor", Size = size, Position = pos, Color = color, Mat = DECOR_MATERIAL[biome.Id], CanCollide = false, CanQuery = false, Parent = shaft })
+			local deco = part({ Name = "Decor", Size = size, Position = pos, Color = color, CanCollide = false, CanQuery = false, Parent = shaft })
 			if biome.Glow and i % 3 == 0 then
 				deco.Material = Enum.Material.Neon
 				deco:SetAttribute("NoLego", true)

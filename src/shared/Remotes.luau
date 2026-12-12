@@ -18,6 +18,7 @@ local EVENTS = {
 	"BuyBait", -- C->S 미끼 구매
 	"EquipBait", -- C->S 미끼 장착
 	"UpgradeGym", -- C->S 운동기구 업그레이드
+	"GymUpgraded", -- S->All 운동기구 업그레이드 연출 (누가, 몇 단계, 어디)
 	"UpgradeTank", -- C->S 수족관 칸 확장 (돈)
 	"TakeOut", -- C->S 가방에서 물고기 꺼내기
 	"CancelHold", -- C->S 꺼낸 물고기 다시 넣기

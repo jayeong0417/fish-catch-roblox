@@ -391,65 +391,43 @@ function Kit.bigText(gui, text, color)
 	end)
 end
 
--- 마우스를 올리면 줄여 쓴 숫자(1.5K)의 전체 숫자(1,500)를 보여주는 말풍선
-local tooltip
-local hovered = nil
-local function ensureTooltip()
-	if tooltip then
-		return tooltip
+-- 마우스를 올리면 그 글자 자체가 전체 숫자로 바뀐다 (1.5K → 1,500). 마우스를 떼면 원래대로.
+local function plainReplace(text, from, to)
+	local i = string.find(text, from, 1, true)
+	if not i then
+		return text, false
 	end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local sg = Instance.new("ScreenGui")
-	sg.Name = "NumberTooltip"
-	sg.DisplayOrder = 100
-	sg.IgnoreGuiInset = true
-	sg.ResetOnSpawn = false
-	sg.Parent = playerGui
-	tooltip = Kit.new("TextLabel", {
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 30),
-		BackgroundColor3 = Color3.fromRGB(25, 27, 33),
-		Font = Kit.Font,
-		TextSize = 20,
-		TextColor3 = Color3.new(1, 1, 1),
-		Visible = false,
-		ZIndex = 50,
-		Parent = sg,
-	})
-	Kit.corner(tooltip, 6)
-	Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = tooltip })
-	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = tooltip })
-	game:GetService("RunService").RenderStepped:Connect(function()
-		if hovered and (not hovered.Parent or not hovered.Visible) then
-			hovered = nil
-		end
-		tooltip.Visible = hovered ~= nil
-		if hovered then
-			local m = game:GetService("UserInputService"):GetMouseLocation()
-			tooltip.Text = hovered:GetAttribute("FullText") or ""
-			tooltip.Position = UDim2.fromOffset(m.X + 16, m.Y + 8)
-		end
-	end)
-	return tooltip
+	return string.sub(text, 1, i - 1) .. to .. string.sub(text, i + #from), true
 end
 
--- obj 에 전체 숫자를 달아둔다. 숫자가 여러 개면 " / " 로 이어서 보여줌. obj 를 그대로 돌려준다
+-- obj 의 지금 글자(줄인 숫자)를 기억하고, 같은 자리에 전체 숫자를 넣은 글자도 만들어 둔다.
+-- 숫자 칸의 Text 를 바꾼 바로 다음에 불러야 한다. obj 를 그대로 돌려준다
 function Kit.full(obj, ...)
-	local parts = {}
-	for _, n in { ... } do
-		table.insert(parts, Format.Full(n))
+	if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
+		return obj
 	end
-	obj:SetAttribute("FullText", table.concat(parts, " / "))
+	local short = obj.Text
+	if obj:GetAttribute("FullHovered") and obj:GetAttribute("LongText") == short then
+		short = obj:GetAttribute("ShortText") or short
+	end
+	local long = short
+	for _, n in { ... } do
+		long = plainReplace(long, Format.Number(n), Format.Full(n))
+	end
+	obj:SetAttribute("ShortText", short)
+	obj:SetAttribute("LongText", long)
+	if obj:GetAttribute("FullHovered") then
+		obj.Text = long
+	end
 	if not obj:GetAttribute("FullHooked") then
 		obj:SetAttribute("FullHooked", true)
-		ensureTooltip()
 		obj.MouseEnter:Connect(function()
-			hovered = obj
+			obj:SetAttribute("FullHovered", true)
+			obj.Text = obj:GetAttribute("LongText") or obj.Text
 		end)
 		obj.MouseLeave:Connect(function()
-			if hovered == obj then
-				hovered = nil
-			end
+			obj:SetAttribute("FullHovered", false)
+			obj.Text = obj:GetAttribute("ShortText") or obj.Text
 		end)
 	end
 	return obj

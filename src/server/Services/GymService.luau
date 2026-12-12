@@ -132,6 +132,10 @@ local function upgrade(player: Player)
 	data.GymLevel += 1
 	S.DataService.Notify(player, string.format("💪 %d단계 %s 으로 업그레이드! (경험치 +%s/초)", data.GymLevel, nextLevel.Name, Format.Number(nextLevel.Gain)), "success")
 	GymService.Render(player)
+	local upgradedPlot = S.MapService.GetPlot(player)
+	if upgradedPlot then
+		Remotes.Get("GymUpgraded"):FireAllClients(player, data.GymLevel, upgradedPlot.EquipCenter)
+	end
 	if S.PlayerState.Get(player).Training and player.Character then
 		local plot = S.MapService.GetPlot(player)
 		if plot then

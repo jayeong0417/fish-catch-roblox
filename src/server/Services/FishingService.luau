@@ -131,7 +131,7 @@ local function onThrow(player: Player, power)
 	end
 
 	power = math.clamp(power, 0.02, 1)
-	local depth = math.clamp(Fishing.DepthFor(Gym.MaxDepth(Gym.UsedStrength(data)), power), 6, Biomes.MaxDepth - 5) -- 힘 조절 + 게이지 칸 (칸마다 1m)
+	local depth = math.clamp(Fishing.DepthFor(Gym.MaxDepth(Gym.UsedStrength(data)), power), 6, Biomes.MaxDepth - 5) -- 힘 조절 + 게이지 (최대 19m 짧게)
 	local biome = Biomes.ForDepth(depth)
 	local fish = Biomes.Roll(biome, S.PlayerState.Luck(player, data), rng)
 	-- 특성: 파워 게이지 칸이 높을수록 잘 붙는다

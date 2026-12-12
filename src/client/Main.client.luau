@@ -17,7 +17,9 @@ local Layout = require(Shared.Layout)
 local Fishing = require(Shared.Fishing)
 local Kit = require(script.Parent:WaitForChild("UIKit"))
 local FishView = require(script.Parent:WaitForChild("FishView"))
-require(script.Parent:WaitForChild("WorkoutAnimator")).Start()
+local WorkoutAnimator = require(script.Parent:WaitForChild("WorkoutAnimator"))
+WorkoutAnimator.Start()
+require(script.Parent:WaitForChild("GymFx")).Start(WorkoutAnimator)
 require(script.Parent:WaitForChild("Ambient")).Start()
 local FishingFx = require(script.Parent:WaitForChild("FishingFx"))
 local Minigame = require(script.Parent:WaitForChild("Minigame"))
@@ -307,29 +309,36 @@ Kit.button(holdingBar, "✕", T.Red, function()
 	Remotes.Get("CancelHold"):FireServer()
 end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 
--- 파워 게이지: 레고 블록 칸 20개 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다.
--- 하얀 바가 있는 칸 k: 20칸 = 내 최대 거리, 한 칸 낮을 때마다 1m 씩만 짧아진다 (Fishing.DepthFor)
-local SEGMENTS = Fishing.GaugeSteps
-local cellFrames = {}
+-- 파워 게이지: 칸 없이 하나로 이어진 바 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다.
+-- 하얀 바 위에 파워 숫자가 따라다닌다. 끝 = 내 최대 거리, 처음 = 최대 거리보다 19m 짧게 (Fishing.DepthFor)
 local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, Parent = bottom })
-local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 28), TextStrokeTransparency = 0 })
-local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = gaugeFrame })
-Kit.corner(gaugeBg, 8)
+local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 24), TextStrokeTransparency = 0 })
+local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = gaugeFrame })
+Kit.corner(gaugeBg, 10)
 Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 4, Parent = gaugeBg })
-local cells = Kit.new("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), BackgroundTransparency = 1, Parent = gaugeBg })
-Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = cells })
-for i = 1, SEGMENTS do
-	local a = (i - 1) / (SEGMENTS - 1)
-	local color = if a < 0.5 then T.Green:Lerp(T.Yellow, a * 2) else T.Yellow:Lerp(T.Red, (a - 0.5) * 2)
-	local cell = Kit.new("Frame", { Size = UDim2.new(1 / SEGMENTS, -3 + 3 / SEGMENTS, 1, 0), BackgroundColor3 = color, LayoutOrder = i, Parent = cells })
-	Kit.brick(cell, 7)
-	local mult = Kit.label(cell, tostring(i), { Size = UDim2.fromScale(1, 1), ZIndex = 4, TextStrokeTransparency = 0 })
-	mult:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 18
-	cellFrames[i] = { Frame = cell, Color = color, Label = mult }
-end
-local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 24), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
+local gaugeFill = Kit.new("Frame", { Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10), BackgroundColor3 = Color3.new(1, 1, 1), Parent = gaugeBg })
+Kit.corner(gaugeFill, 7)
+Kit.new("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, T.Green),
+		ColorSequenceKeypoint.new(0.5, T.Yellow),
+		ColorSequenceKeypoint.new(1, T.Red),
+	}),
+	Parent = gaugeFill,
+})
+-- 윗부분 하이라이트 (반짝이는 플라스틱 느낌)
+local shine = Kit.new("Frame", { Size = UDim2.new(1, 0, 0.4, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.7, BorderSizePixel = 0, Parent = gaugeFill })
+Kit.corner(shine, 7)
+local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 18), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
 Kit.corner(powerBar, 4)
 Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerBar })
+-- 하얀 바를 따라다니는 파워 숫자 (말풍선)
+local powerTag = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 0, 0, 62), Size = UDim2.fromOffset(112, 36), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6, Parent = gaugeFrame })
+Kit.corner(powerTag, 8)
+Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerTag })
+local powerTagText = Kit.label(powerTag, "", { Size = UDim2.fromScale(1, 1), ZIndex = 7, TextColor3 = Color3.fromRGB(30, 30, 36), TextStrokeTransparency = 1 })
+powerTagText:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 24
+local powerTagArrow = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(12, 12), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = powerTag })
 
 local gaugeActive = false
 local gaugeStart = 0
@@ -417,16 +426,15 @@ RunService.RenderStepped:Connect(function()
 		local phase = t % 2
 		local pos = if phase <= 1 then phase else 2 - phase
 		powerBar.Position = UDim2.new(pos, 6 - 12 * pos, 0.5, 0)
-		-- 하얀 바가 있는 칸 (1 ~ 20)
-		local k = math.clamp(math.floor(pos * SEGMENTS) + 1, 1, SEGMENTS)
-		power = k / SEGMENTS
-		for i, c in cellFrames do
-			local on = i == k
-			c.Frame.BackgroundColor3 = if on then Kit.Lighter(c.Color, 0.35) else c.Color
-			c.Label.TextTransparency = if on then 0 else 0.25
-			c.Label.Size = if on then UDim2.fromScale(1.3, 1.3) else UDim2.fromScale(1, 1)
-			c.Label.Position = if on then UDim2.fromScale(-0.15, -0.15) else UDim2.fromScale(0, 0)
-		end
+		-- 파워 (0 ~ 1 이어짐) 와 그 파워로 가는 거리
+		power = math.clamp(pos, 0.01, 1)
+		local maxDepth = Gym.MaxDepth(Gym.UsedStrength(Data))
+		local depth = math.clamp(Fishing.DepthFor(maxDepth, power), 6, Biomes.MaxDepth - 5)
+		local color = if pos < 0.5 then T.Green:Lerp(T.Yellow, pos * 2) else T.Yellow:Lerp(T.Red, (pos - 0.5) * 2)
+		powerTag.Position = UDim2.new(pos, 6 - 12 * pos, 0, 62)
+		powerTag.BackgroundColor3 = Kit.Lighter(color, 0.55)
+		powerTagArrow.BackgroundColor3 = powerTag.BackgroundColor3
+		powerTagText.Text = string.format("💥%d  %dm", math.floor(power * 100 + 0.5), math.floor(depth))
 	end
 end)
 
@@ -478,7 +486,7 @@ Remotes.Get("DataUpdate").OnClientEvent:Connect(function(data)
 	TweenService:Create(xpFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(xpRatio, 1) }):Play()
 	levelLabel.Text = "⭐ Lv." .. data.Level
 	xpText.Text = Format.Number(data.Xp) .. " / " .. Format.Number(c.XpNeeded)
-	Kit.full(xpBg, data.Xp, c.XpNeeded)
+	Kit.full(xpText, data.Xp, c.XpNeeded)
 
 	if c.Training and previous and (data.Xp ~= previous.Xp or data.Level ~= previous.Level) then
 		floatText("+" .. Format.Number(c.TrainGain), T.Purple)

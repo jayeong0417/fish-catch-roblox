@@ -17,7 +17,7 @@ return function(ctx)
 	local TAB_NAMES = { "미끼", "수족관", "로벅스" }
 
 	local panel = { Frame = frame }
-	local baitScroll = Vector2.zero
+	local baitScroll = nil
 
 	local function infoRow(order, title, sub, color)
 		local r = Kit.row(content, 64, order)
@@ -42,6 +42,11 @@ return function(ctx)
 		})
 		Kit.list(strip, 12, true)
 		Kit.new("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = strip })
+		-- 처음 열면 장착한 미끼 근처로 (미끼가 48개라 길다)
+		if not baitScroll then
+			local bait = Baits.Get(data.EquippedBait)
+			baitScroll = Vector2.new(math.max(0, ((bait and bait.Index or 1) - 2) * 162), 0)
+		end
 		task.defer(function()
 			strip.CanvasPosition = baitScroll
 		end)

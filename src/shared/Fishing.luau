@@ -28,15 +28,14 @@ function Fishing.SinkTime(depth: number): number
 	return 1.2 + depth / 110
 end
 
--- 파워 게이지: 20칸. 맨 끝 칸(20) = 내 힘의 최대 거리, 한 칸 내려갈 때마다 1m 씩만 짧아진다
--- (거리는 힘이 정하고, 게이지는 미세 조절)
+-- 파워 게이지: 칸 없이 이어진 바. 끝(파워 1) = 내 힘의 최대 거리, 처음(파워 0) = 그보다 19m 짧게.
+-- (거리는 힘이 정하고, 게이지는 미세 조절). GaugeSteps 는 특성 확률 계산용 (파워를 20단계로 나눔)
 Fishing.GaugeSteps = 20
-Fishing.StepMeters = 1
+Fishing.GaugeMeters = 19
 
--- power = 칸 / 20 (0.05 ~ 1)
+-- power 0 ~ 1 (이어짐)
 function Fishing.DepthFor(maxDepth: number, power: number): number
-	local step = math.clamp(math.round(power * Fishing.GaugeSteps), 1, Fishing.GaugeSteps)
-	return maxDepth - (Fishing.GaugeSteps - step) * Fishing.StepMeters
+	return maxDepth - (1 - math.clamp(power, 0, 1)) * Fishing.GaugeMeters
 end
 
 Fishing.FlightTime = 0.55 -- 손에서 물까지 날아가는 시간

@@ -207,31 +207,31 @@ local ROUTINE = {
 	function(t)
 		local r = (math.sin(t * 4.2) + 1) / 2
 		local l = (math.sin(t * 4.2 + math.pi) + 1) / 2
-		return { RA = 8 + 18 * r, LA = 8 + 18 * l, RE = 8 + 130 * r, LE = 8 + 130 * l, RS = 6, LS = 6, Yaw = 7 * (r - l), Pitch = -3 * (r + l), Bob = 0.04 * math.sin(t * 8.4) }
+		return { RA = 8 + 18 * r, LA = 8 + 18 * l, RE = 8 + 130 * r, LE = 8 + 130 * l, RS = 6, LS = 6, Yaw = 7 * (r - l), Pitch = -3 * (r + l), Bob = 0.04 * math.sin(t * 8.4), E = math.max(r, l) }
 	end,
 	-- 2. 해머 컬 (양팔 같이, 팔꿈치를 몸에 붙이고)
 	function(t)
 		local b = (math.sin(t * 3.6 - math.pi / 2) + 1) / 2
-		return { RA = 12 + 12 * b, LA = 12 + 12 * b, RE = 10 + 125 * b, LE = 10 + 125 * b, RS = 12, LS = 12, Pitch = -6 * b, Bob = -0.08 * b }
+		return { RA = 12 + 12 * b, LA = 12 + 12 * b, RE = 10 + 125 * b, LE = 10 + 125 * b, RS = 12, LS = 12, Pitch = -6 * b, Bob = -0.08 * b, E = b }
 	end,
 	-- 3. 숄더 프레스 (어깨 앞에서 머리 위로 쭉)
 	function(t)
 		local p = (math.sin(t * 3 - math.pi / 2) + 1) / 2
-		return { RA = lerp(95, 172, p), LA = lerp(95, 172, p), RE = lerp(115, 4, p), LE = lerp(115, 4, p), RS = lerp(28, 8, p), LS = lerp(28, 8, p), Pitch = 4 * p, Bob = 0.12 * p - 0.1 }
+		return { RA = lerp(95, 172, p), LA = lerp(95, 172, p), RE = lerp(115, 4, p), LE = lerp(115, 4, p), RS = lerp(28, 8, p), LS = lerp(28, 8, p), Pitch = 4 * p, Bob = 0.12 * p - 0.1, E = p }
 	end,
 	-- 4. 사이드 레터럴 레이즈 (양팔을 옆으로 어깨 높이까지)
 	function(t)
 		local p = (math.sin(t * 3.2 - math.pi / 2) + 1) / 2
-		return { RA = 8, LA = 8, RE = 18, LE = 18, RS = lerp(8, 82, p), LS = lerp(8, 82, p), Pitch = -4, Bob = 0.05 * p }
+		return { RA = 8, LA = 8, RE = 18, LE = 18, RS = lerp(8, 82, p), LS = lerp(8, 82, p), Pitch = -4, Bob = 0.05 * p, E = p }
 	end,
 	-- 5. 덤벨 스쿼트 (아령은 옆에 들고 앉았다 일어서기)
 	function(t)
 		local d = (math.sin(t * 2.6 - math.pi / 2) + 1) / 2
-		return { RA = 6 + 20 * d, LA = 6 + 20 * d, RE = 10 + 15 * d, LE = 10 + 15 * d, RS = 10, LS = 10, RL = 75 * d, LL = 75 * d, RK = -115 * d, LK = -115 * d, Pitch = -18 * d, Bob = -1.15 * d }
+		return { RA = 6 + 20 * d, LA = 6 + 20 * d, RE = 10 + 15 * d, LE = 10 + 15 * d, RS = 10, LS = 10, RL = 75 * d, LL = 75 * d, RK = -115 * d, LK = -115 * d, Pitch = -18 * d, Bob = -1.15 * d, E = 1 - d }
 	end,
 }
 
-local KEYS = { "RA", "LA", "RE", "LE", "RS", "LS", "RL", "LL", "RK", "LK", "Yaw", "Pitch", "Bob" }
+local KEYS = { "RA", "LA", "RE", "LE", "RS", "LS", "RL", "LL", "RK", "LK", "Yaw", "Pitch", "Bob", "E" }
 
 local function blendPose(a, b, w)
 	local out = {}
@@ -252,6 +252,7 @@ animateDumbbell = function(rig, t)
 		q = blendPose(q, nextQ, w * w * (3 - 2 * w))
 	end
 	local rad = math.rad
+	rig.Effort = q.E
 	if rig.R15 then
 		-- 옆으로 들기는 Z 축 (오른팔 +, 왼팔 -)
 		pose(rig, "RightArm", rad(q.RA), CFrame.Angles(0, 0, rad(q.RS)))
@@ -278,8 +279,16 @@ animateDumbbell = function(rig, t)
 	return q.Bob * 0.55
 end
 
+-- 한 번 들어 올릴 때마다 (힘이 가장 들어간 순간) 불리는 함수들 → GymFx 가 이펙트를 터뜨림
+local repListeners = {}
+function Animator.OnRep(fn)
+	table.insert(repListeners, fn)
+end
+
 local function animate(rig)
-	local t = os.clock() - rig.Start
+	-- 단계가 높을수록 조금 더 힘차고 빠르게
+	local tempo = 1 + (math.clamp(rig.Level or 1, 1, 20) - 1) * 0.02
+	local t = (os.clock() - rig.Start) * tempo
 	local kind = rig.Kind
 	local bob = 0
 	local r15 = rig.R15
@@ -289,6 +298,7 @@ local function animate(rig)
 		-- 바벨: 스쿼트로 앉았다가 일어나면서 머리 위로 밀어 올리기
 		local p = (math.sin(t * 2.4 - math.pi / 2) + 1) / 2 -- 0 = 앉음, 1 = 일어나서 위로
 		local d = 1 - p
+		rig.Effort = p
 		if r15 then
 			pose(rig, "RightArm", math.rad(lerp(95, 172, p)))
 			pose(rig, "LeftArm", math.rad(lerp(95, 172, p)))
@@ -309,6 +319,7 @@ local function animate(rig)
 	elseif kind == 3 then
 		-- 러닝머신: 팔꿈치 굽히고 달리기
 		local s = math.sin(t * 11)
+		rig.Effort = math.abs(s)
 		pose(rig, "RightArm", math.rad(50 * s))
 		pose(rig, "LeftArm", math.rad(-50 * s))
 		pose(rig, "RightElbow", math.rad(85))
@@ -326,6 +337,7 @@ local function animate(rig)
 		local phase = (t * 3) % 2
 		local left = math.max(0, math.sin(math.min(phase, 1) * math.pi))
 		local right = math.max(0, math.sin(math.max(phase - 1, 0) * math.pi))
+		rig.Effort = math.max(left, right)
 		if r15 then
 			pose(rig, "RightArm", math.rad(lerp(55, 92, right)), CFrame.Angles(0, 0, math.rad(lerp(-20, 0, right))))
 			pose(rig, "LeftArm", math.rad(lerp(55, 92, left)), CFrame.Angles(0, 0, math.rad(lerp(20, 0, left))))
@@ -347,6 +359,21 @@ local function animate(rig)
 	if rig.Root and rig.Original.Root then
 		rig.Root.C0 = rig.Original.Root + Vector3.new(0, bob, 0)
 	end
+	-- 힘이 꼭대기에 닿는 순간 = 1회
+	local effort = rig.Effort or 0
+	if effort > 0.93 and not rig.AtTop then
+		rig.AtTop = true
+		for _, fn in repListeners do
+			task.spawn(fn, rig.Character, rig.Level or 1, rig)
+		end
+	elseif effort < 0.6 then
+		rig.AtTop = false
+	end
+end
+
+-- 지금 운동 중인 캐릭터들 (GymFx 가 오라를 붙일 때 씀)
+function Animator.Active()
+	return active
 end
 
 function Animator.Start()

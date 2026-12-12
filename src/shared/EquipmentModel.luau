@@ -3,6 +3,7 @@
 --   나무 -> 돌 -> 철 -> 구리 -> 은 -> 금 -> 루비 -> 사파이어 -> 에메랄드 -> 자수정
 --   -> 다이아몬드 -> 흑요석 -> 용암 -> 얼음 수정 -> 번개 -> 무지개 -> 네온 -> 은하 -> 별빛 -> 우주
 -- 운동할 때 손에 드는 아령도 같은 디자인 (WorkoutAnimator 에서 Styles 사용)
+local CollectionService = game:GetService("CollectionService")
 local Lego = require(script.Parent.Lego)
 
 local EquipmentModel = {}
@@ -108,8 +109,16 @@ function EquipmentModel.Build(level: number, base: CFrame, dim: boolean?)
 	for i = -1, 1 do
 		EquipmentModel.Dumbbell(model, b * CFrame.new(i * 2.6 * s, 3.5 * s, 0) * CFrame.Angles(0, math.rad(90), 0), style, s * 0.8, glow)
 	end
-	-- 위에 떠 있는 큰 대표 아령
-	EquipmentModel.Dumbbell(model, b * CFrame.new(0, 6.2 * s, 0) * CFrame.Angles(0, 0, math.rad(12)), style, s * 1.3, glow)
+	-- 위에 떠 있는 큰 대표 아령 (클라이언트가 빙글빙글 돌리고 둥실둥실 띄움 → GymFx)
+	local hero = Instance.new("Model")
+	hero.Name = "HeroDumbbell"
+	hero.Parent = model
+	EquipmentModel.Dumbbell(hero, b * CFrame.new(0, 6.2 * s, 0) * CFrame.Angles(0, 0, math.rad(12)), style, s * 1.3, glow)
+	hero.PrimaryPart = hero:FindFirstChildWhichIsA("BasePart")
+	hero:SetAttribute("Level", level)
+	if not dim then
+		CollectionService:AddTag(hero, "HeroDumbbell")
+	end
 
 	if not dim then
 		if style.Sparkle then
@@ -130,12 +139,49 @@ function EquipmentModel.Build(level: number, base: CFrame, dim: boolean?)
 			light.Brightness = 2
 			light.Parent = pad
 		end
+		-- 단계가 오를수록 기구 주변 이펙트가 화려해진다
+		if level >= 5 then
+			-- 바닥에서 피어오르는 기운
+			local rise = Instance.new("ParticleEmitter")
+			rise.Name = "Energy"
+			rise.LightEmission = 1
+			rise.Color = ColorSequence.new(style.Accent, style.Weight)
+			rise.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+			rise.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+			rise.Lifetime = NumberRange.new(1, 2)
+			rise.Speed = NumberRange.new(2, 4 + level * 0.2)
+			rise.EmissionDirection = Enum.NormalId.Top
+			rise.SpreadAngle = Vector2.new(15, 15)
+			rise.Rate = 2 + level
+			rise.Parent = pad
+		end
+		if level >= 7 then
+			-- 받침 둘레의 빛 고리 (돌아감 → GymFx)
+			local ring = Instance.new("Model")
+			ring.Name = "SpinRing"
+			ring.Parent = model
+			local n = 16
+			for i = 0, n - 1 do
+				local a = i / n * math.pi * 2
+				local tile = newPart(ring, { Size = Vector3.new(1.1, 0.25, 0.4), CFrame = base * CFrame.new(math.cos(a) * 6.6, 0.4, math.sin(a) * 6.6) * CFrame.Angles(0, -a + math.pi / 2, 0), Color = if style.Rainbow then RAINBOW[i % #RAINBOW + 1] elseif i % 2 == 0 then style.Accent else style.Weight })
+				table.insert(glow, tile)
+			end
+			ring.PrimaryPart = ring:FindFirstChildWhichIsA("BasePart")
+			ring:SetAttribute("Center", base.Position)
+			CollectionService:AddTag(ring, "SpinRing")
+		end
 		if style.Orbit then
+			local orbit = Instance.new("Model")
+			orbit.Name = "Orbit"
+			orbit.Parent = model
 			for i = 0, 5 do
 				local angle = math.rad(i * 60)
-				local star = newPart(model, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.9, CFrame = base * CFrame.new(math.cos(angle) * 5, 9.5, math.sin(angle) * 5), Color = style.Accent })
+				local star = newPart(orbit, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.9, CFrame = base * CFrame.new(math.cos(angle) * 5, 9.5, math.sin(angle) * 5), Color = if style.Rainbow then RAINBOW[i % #RAINBOW + 1] else style.Accent })
 				table.insert(glow, star)
 			end
+			orbit.PrimaryPart = orbit:FindFirstChildWhichIsA("BasePart")
+			orbit:SetAttribute("Center", base.Position)
+			CollectionService:AddTag(orbit, "SpinRing")
 		end
 	end
 

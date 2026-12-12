@@ -2,8 +2,9 @@
 -- 물고기 임시 모델 (레고 블록). 머리는 -Z 방향.
 -- 종류(Kind)마다 모양이 다르다: 물고기, 복어, 해마, 상어, 고래, 용, 리바이어던, 크라켄, 아귀, 황새치,
 --   장어, 해파리, 문어, 게, 거북, 가오리, 정령, 수호자, 불사조, 심연의 눈
--- 깊은 바이옴일수록 바이옴 장식이 붙고(얼음 결정, 용암 빛, 금 갑옷 ...),
--- 좋은 등급일수록 뿔, 등 가시, 빛나는 눈, 날개 지느러미, 왕관 고리가 붙어 신화 속 괴물처럼 된다.
+-- 보통 물고기는 이름마다 몸 비율, 무늬(띠, 점, 줄), 꼬리 모양, 등지느러미가 달라서 다 다르게 생겼다.
+-- 얕은 곳의 흔한 물고기는 장식 없이 자연스럽고, 깊은 바이옴 + 좋은 등급일수록 (fancyOf)
+-- 지느러미 끝 색, 흐르는 꼬리, 등 가시, 뿔, 갑옷, 날개, 후광, 왕관이 하나씩 붙는다 (모두 몸에 붙어 있음).
 -- 나중에 진짜 모델로 바꾸려면 ReplicatedStorage.FishModels 폴더에
 -- 물고기 이름과 같은 이름의 Model 을 넣으면 그 모델을 쓴다. (PrimaryPart 지정, 머리는 -Z)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -69,39 +70,221 @@ local function eyes(model, s, cf: CFrame, spread: number, size: number?, glow: b
 	end
 end
 
--- 꼬리: 두 갈래 (fork 가 클수록 갈라짐)
-local function tail(model, c, s, z: number, height: number, fork: number)
-	for _, side in { -1, 1 } do
-		P(model, Vector3.new(0.18, height * 0.6, 0.9) * s, CFrame.new(0, side * height * 0.22 * s, z * s) * CFrame.Angles(math.rad(side * -fork), 0, 0), c)
+-- 이름마다 정해진 무작위 (같은 물고기는 항상 같은 모양)
+local function hashOf(str: string): number
+	local h = 7
+	for i = 1, #str do
+		h = (h * 31 + string.byte(str, i)) % 1000003
+	end
+	return h
+end
+local function styleRng(f)
+	return Random.new(hashOf(f.BaseId or f.Id or f.Name or "fish"))
+end
+
+-- 꾸밈 정도: 깊은 바이옴 + 좋은 등급일수록 크다 (0 = 얕은 곳 흔한 물고기 → 장식 없음, 13 = 끝판왕)
+local function fancyOf(f): number
+	return (f.Biome - 1) + (f.Rarity - 1) * 0.55
+end
+FishModel.FancyOf = fancyOf
+
+-- 색 조금 돌리기 (같은 계열의 포인트 색)
+local function shiftHue(c: Color3, dh: number, ds: number?, dv: number?)
+	local h, sat, v = c:ToHSV()
+	return Color3.fromHSV((h + dh) % 1, math.clamp(sat + (ds or 0), 0, 1), math.clamp(v + (dv or 0), 0, 1))
+end
+
+-- 지느러미 한 장: root 에 붙어서 dir 방향(로컬 -> CFrame) 으로 뻗는다. 앞 끝이 root 에 딱 붙음
+local function finBlade(m, root: CFrame, len: number, wide: number, thick: number, color, opts)
+	return P(m, Vector3.new(thick, wide, len), root * CFrame.new(0, 0, len / 2 - thick * 0.5), color, opts)
+end
+
+-- 꼬리지느러미. root = 꼬리 자루 끝 (뒤 = +Z). style: fork / fan / lunate / round
+local function tailFin(m, c, tip, s, root: CFrame, style: string, height: number, len: number, fancy: number)
+	local blades = {}
+	local thick = 0.12 * s
+	-- 자루와 꼬리를 잇는 뿌리
+	P(m, Vector3.new(thick * 1.6, height * 0.35, 0.3 * s), root * CFrame.new(0, 0, 0.1 * s), c)
+	if style == "fork" then
+		for _, side in { -1, 1 } do
+			table.insert(blades, { CFrame.Angles(math.rad(-side * 38), 0, 0), len, height * 0.32 })
+		end
+		table.insert(blades, { CFrame.new(), len * 0.45, height * 0.3 })
+	elseif style == "lunate" then
+		for _, side in { -1, 1 } do
+			table.insert(blades, { CFrame.Angles(math.rad(-side * 52), 0, 0), len * 1.15, height * 0.2 })
+		end
+	elseif style == "fan" then
+		for k = -2, 2 do
+			table.insert(blades, { CFrame.Angles(math.rad(-k * 17), 0, 0), len * (0.85 - math.abs(k) * 0.05), height * 0.26 })
+		end
+	else -- round
+		for k = -1, 1 do
+			table.insert(blades, { CFrame.Angles(math.rad(-k * 24), 0, 0), len * 0.8, height * 0.42 })
+		end
+	end
+	for _, b in blades do
+		local cf = root * b[1]
+		finBlade(m, cf, b[2], b[3], thick, c)
+		-- 끝부분 색 (조금 꾸민 물고기부터)
+		if fancy >= 2 then
+			finBlade(m, cf * CFrame.new(0, 0, b[2] * 0.62), b[2] * 0.4, b[3] * 0.92, thick * 1.1, tip, { Glow = fancy >= 7 })
+		end
+		-- 흐르는 긴 꼬리 (많이 꾸민 물고기): 꼬리 끝에서 이어서 아래로 살짝 처짐
+		if fancy >= 4.5 then
+			local tipCf = cf * CFrame.new(0, 0, b[2] - thick) * CFrame.Angles(math.rad(8), 0, 0)
+			finBlade(m, tipCf, b[2] * 0.7, b[3] * 0.75, thick * 0.8, tip, { Transparency = 0.25, Glow = fancy >= 8 })
+		end
 	end
 end
 
--- 삼각 지느러미 (WedgePart)
+-- 옛 꼬리 (다른 종류에서 씀): 꼬리지느러미로 대신
+local function tail(model, c, s, z: number, height: number, _fork: number)
+	tailFin(model, c, lighter(c, 0.3), s, CFrame.new(0, 0, (z - 0.5) * s), "fork", height * s, 1.1 * s, 0)
+end
+
+-- 삼각 지느러미 (WedgePart): 앞쪽이 낮고 뒤쪽이 높다
 local function wedgeFin(model, size: Vector3, cf: CFrame, color, glow)
 	return P(model, size, cf, color, { Wedge = true, Glow = glow })
 end
 
 -------------------------------------------------------------------------------
--- 종류별 모양. 반환: body, info { Head = 머리 위 CFrame, Back = { 등 위 CFrame 들 }, Side = 옆 지느러미 CFrame, Len = 길이 }
+-- 종류별 모양. 반환: body, info { Head = 머리 위 CFrame, Back = { 등 위 CFrame 들 }, Side = 옆구리 표면 CFrame, Len = 길이 }
 -------------------------------------------------------------------------------
 local B = {}
 
+-- 보통 물고기: 이름마다 몸 비율, 무늬, 꼬리, 등지느러미가 다르다.
+-- 몸은 앞뒤로 5조각 (가운데가 가장 두껍고 끝으로 갈수록 가늘어짐) → 블록이지만 유선형
+local SHAPES = {
+	{ L = { 2.4, 2.9 }, H = { 1.2, 1.5 }, W = { 0.8, 0.95 } }, -- 보통
+	{ L = { 1.9, 2.3 }, H = { 1.7, 2.1 }, W = { 0.6, 0.75 } }, -- 납작하고 높은 원반 (나비고기, 쥐치)
+	{ L = { 2.9, 3.4 }, H = { 0.95, 1.15 }, W = { 0.85, 1.0 } }, -- 길쭉한 어뢰 (참치, 고등어)
+	{ L = { 2.2, 2.6 }, H = { 1.3, 1.6 }, W = { 0.95, 1.15 } }, -- 통통
+}
+local PATTERNS = { "none", "bands", "spots", "stripe", "back", "bands", "spots" }
+local TAILS = { "fork", "fan", "lunate", "round" }
+local DORSALS = { "wedge", "sail", "spiny", "ridge" }
+
 function B.fish(m, c, s, f)
-	local body = P(m, Vector3.new(1, 1.5, 2.4) * s, CFrame.new(), c)
-	P(m, Vector3.new(1.04, 0.5, 2) * s, CFrame.new(0, -0.5 * s, 0.05 * s), lighter(c, 0.45))
-	P(m, Vector3.new(0.85, 1, 0.55) * s, CFrame.new(0, -0.05 * s, -1.4 * s), c)
-	P(m, Vector3.new(1.06, 1.3, 0.3) * s, CFrame.new(0, 0.05 * s, -0.55 * s), lighter(c, 0.7))
-	if f.Rarity >= 3 then
-		P(m, Vector3.new(1.06, 1.2, 0.25) * s, CFrame.new(0, 0.05 * s, 0.45 * s), darker(c, 0.25))
+	local rng = styleRng(f)
+	local fancy = fancyOf(f)
+	local shape = SHAPES[rng:NextInteger(1, #SHAPES)]
+	local L = rng:NextNumber(shape.L[1], shape.L[2])
+	local H = rng:NextNumber(shape.H[1], shape.H[2])
+	local W = rng:NextNumber(shape.W[1], shape.W[2])
+	local pattern = PATTERNS[rng:NextInteger(1, #PATTERNS)]
+	local tailStyle = TAILS[rng:NextInteger(1, #TAILS)]
+	local dorsalStyle = DORSALS[rng:NextInteger(1, #DORSALS)]
+	local accent = if rng:NextNumber() < 0.35 then WHITE else shiftHue(c, rng:NextNumber(-0.12, 0.12), -0.05, -0.25)
+	local finColor = if rng:NextNumber() < 0.5 then darker(c, 0.18) else shiftHue(c, rng:NextNumber(-0.08, 0.08), 0.05, -0.1)
+	local tipColor = if fancy >= 6 then lighter(Rarities.List[f.Rarity].Color, 0.2) else shiftHue(accent, 0, 0.1, 0.1)
+	local belly = lighter(c, 0.5)
+
+	-- 몸 5조각 (앞 → 뒤)
+	local HF = { 0.62, 0.9, 1, 0.88, 0.58 }
+	local WF = { 0.78, 0.96, 1, 0.9, 0.66 }
+	local seg = L / 5
+	local slices = {}
+	local body
+	for i = 1, 5 do
+		local z = (-L / 2 + seg * (i - 0.5)) * s
+		local h, w = H * HF[i] * s, W * WF[i] * s
+		local p = P(m, Vector3.new(w, h, seg * 1.04 * s), CFrame.new(0, (i == 1 and -0.04 or 0) * H * s, z), c)
+		P(m, Vector3.new(w * 1.02, h * 0.34, seg * 1.02 * s), CFrame.new(0, -h * 0.33, z), belly)
+		if pattern == "back" then
+			P(m, Vector3.new(w * 1.02, h * 0.3, seg * 1.02 * s), CFrame.new(0, h * 0.35, z), darker(c, 0.3))
+		end
+		slices[i] = { Z = z, H = h, W = w, Part = p }
+		if i == 3 then
+			body = p
+		end
 	end
-	P(m, Vector3.new(0.5, 0.7, 0.5) * s, CFrame.new(0, 0, 1.4 * s), c)
-	tail(m, darker(c, 0.15), s, 1.95, 1.6 + f.Rarity * 0.05, 18 + f.Rarity * 2)
-	wedgeFin(m, Vector3.new(0.2, 0.8, 1.4) * s, CFrame.new(0, 1.1 * s, 0.1 * s), darker(c, 0.15))
+	-- 주둥이 + 입
+	local nose = slices[1]
+	P(m, Vector3.new(nose.W * 0.7, nose.H * 0.55, 0.3 * s), CFrame.new(0, -nose.H * 0.1, nose.Z - seg * 0.5 * s - 0.1 * s), c)
+	P(m, Vector3.new(nose.W * 0.5, 0.1 * s, 0.12 * s), CFrame.new(0, -nose.H * 0.22, nose.Z - seg * 0.5 * s - 0.24 * s), darker(c, 0.45))
+	-- 무늬 (몸 표면에 딱 붙음)
+	if pattern == "bands" then
+		for _, i in { 2, 4 } do
+			local sl = slices[i]
+			P(m, Vector3.new(sl.W * 1.04, sl.H * 1.02, 0.22 * s), CFrame.new(0, 0, sl.Z), accent)
+			P(m, Vector3.new(sl.W * 1.03, sl.H * 1.01, 0.32 * s), CFrame.new(0, 0, sl.Z), darker(c, 0.5))
+		end
+	elseif pattern == "spots" then
+		for i = 2, 5 do
+			local sl = slices[i]
+			for _, side in { -1, 1 } do
+				for k = 1, 2 do
+					local y = rng:NextNumber(-0.15, 0.35) * sl.H
+					local z = sl.Z + rng:NextNumber(-0.3, 0.3) * seg * s
+					P(m, Vector3.new(0.04 * s, 0.17 * s, 0.17 * s), CFrame.new(side * (sl.W / 2 + 0.01 * s), y, z) * CFrame.Angles(math.rad(45 * (k - 1)), 0, 0), accent)
+				end
+			end
+		end
+	elseif pattern == "stripe" then
+		for i = 1, 5 do
+			local sl = slices[i]
+			P(m, Vector3.new(sl.W * 1.03, 0.13 * s, seg * 1.02 * s), CFrame.new(0, sl.H * 0.06, sl.Z), accent)
+		end
+	end
+	-- 꼬리 자루 + 꼬리
+	local last = slices[5]
+	local pedLen = 0.45 * s
+	local pedZ = last.Z + seg * 0.5 * s + pedLen / 2 - 0.05 * s
+	P(m, Vector3.new(last.W * 0.6, last.H * 0.55, pedLen), CFrame.new(0, 0, pedZ), c)
+	local tailRoot = CFrame.new(0, 0, pedZ + pedLen / 2 - 0.05 * s)
+	tailFin(m, finColor, tipColor, s, tailRoot, tailStyle, H * 1.25 * s, (0.9 + H * 0.25) * s * (if fancy >= 4.5 then 1.15 else 1), fancy)
+
+	-- 등지느러미 (몸 위에 딱 붙음)
+	local mid = slices[3]
+	local topY = mid.H / 2 - 0.06 * s
+	if dorsalStyle == "wedge" then
+		local h = H * 0.5 * s
+		wedgeFin(m, Vector3.new(0.14 * s, h, L * 0.45 * s), CFrame.new(0, topY + h / 2, mid.Z - 0.1 * s), finColor)
+	elseif dorsalStyle == "sail" then
+		local h = H * 0.85 * s
+		wedgeFin(m, Vector3.new(0.12 * s, h, L * 0.55 * s), CFrame.new(0, topY + h / 2, mid.Z + 0.1 * s) * CFrame.Angles(0, math.rad(180), 0), finColor)
+		P(m, Vector3.new(0.13 * s, 0.12 * s, L * 0.55 * s), CFrame.new(0, topY + 0.06 * s, mid.Z + 0.1 * s), tipColor)
+	elseif dorsalStyle == "spiny" then
+		-- 가시 여러 개 + 사이 막
+		for k = 0, 4 do
+			local sl = slices[2 + math.floor(k / 2)]
+			local h = H * (0.75 - math.abs(k - 1.5) * 0.12) * s
+			local z = (-L * 0.25 + k * L * 0.13) * s
+			P(m, Vector3.new(0.08 * s, h, 0.08 * s), CFrame.new(0, sl.H / 2 - 0.06 * s + h / 2, z) * CFrame.Angles(math.rad(18), 0, 0), darker(finColor, 0.2))
+		end
+		P(m, Vector3.new(0.06 * s, H * 0.45 * s, L * 0.6 * s), CFrame.new(0, topY + H * 0.2 * s, 0), finColor, { Transparency = 0.3 })
+	else -- ridge: 등을 따라 길고 낮게
+		for i = 2, 5 do
+			local sl = slices[i]
+			P(m, Vector3.new(0.12 * s, 0.32 * H * s, seg * 1.02 * s), CFrame.new(0, sl.H / 2 + 0.1 * H * s, sl.Z), finColor)
+		end
+	end
+	-- 뒷지느러미 (배 아래, 뒤쪽)
+	local s4 = slices[4]
+	wedgeFin(m, Vector3.new(0.12 * s, H * 0.3 * s, seg * 1.2 * s), CFrame.new(0, -s4.H / 2 - H * 0.12 * s, s4.Z) * CFrame.Angles(0, 0, math.rad(180)), finColor)
+	-- 가슴지느러미 (옆구리에 뿌리가 붙음)
+	local s2 = slices[2]
 	for _, side in { -1, 1 } do
-		P(m, Vector3.new(0.5, 0.15, 0.7) * s, CFrame.new(side * 0.7 * s, -0.3 * s, -0.3 * s) * CFrame.Angles(0, 0, math.rad(side * -20)), darker(c, 0.15))
+		local root = CFrame.new(side * s2.W / 2, -s2.H * 0.12, s2.Z + 0.1 * s) * CFrame.Angles(0, math.rad(side * 35), math.rad(side * 20))
+		finBlade(m, root, 0.75 * s, 0.32 * s, 0.08 * s, finColor)
 	end
-	eyes(m, s, CFrame.new(0, 0.25 * s, -0.95 * s), 0.5)
-	return body, { Head = CFrame.new(0, 0.75 * s, -1 * s), Back = { CFrame.new(0, 0.8 * s, -0.4 * s), CFrame.new(0, 0.8 * s, 0.5 * s) }, Side = CFrame.new(0.55 * s, 0.1 * s, 0), Len = 2.4 * s }
+	-- 눈 (머리 옆면)
+	local eyeY = nose.H * 0.15
+	local eyeScale = math.clamp(H * 0.75, 0.8, 1.3)
+	for _, side in { -1, 1 } do
+		P(m, Vector3.new(0.1 * s, 0.36 * s * eyeScale, 0.36 * s * eyeScale), CFrame.new(side * nose.W / 2, eyeY, nose.Z - 0.05 * s), WHITE)
+		P(m, Vector3.new(0.12 * s, 0.2 * s * eyeScale, 0.2 * s * eyeScale), CFrame.new(side * (nose.W / 2 + 0.01 * s), eyeY, nose.Z - 0.1 * s), if fancy >= 9 then Rarities.List[f.Rarity].Color else BLACK, { Glow = fancy >= 9 })
+	end
+
+	return body, {
+		Head = CFrame.new(0, nose.H / 2, nose.Z),
+		Back = { CFrame.new(0, slices[2].H / 2, slices[2].Z), CFrame.new(0, mid.H / 2, mid.Z), CFrame.new(0, slices[4].H / 2, slices[4].Z) },
+		Side = CFrame.new(mid.W / 2, 0, 0),
+		Len = (L + 0.5) * s,
+		Height = mid.H,
+		Tail = tailRoot,
+	}
 end
 
 function B.puffer(m, c, s)
@@ -453,8 +636,17 @@ end
 -------------------------------------------------------------------------------
 -- 바이옴 장식 (깊을수록 화려하게)
 -------------------------------------------------------------------------------
+local function addLight(parent, color, range, brightness)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Parent = parent
+	return l
+end
+
 local function biomeAccent(m, f, s, info)
-	if f.Rarity < 3 or #info.Back == 0 then
+	if fancyOf(f) < 3.5 or #info.Back == 0 then
 		return
 	end
 	local biome = f.Biome
@@ -488,194 +680,160 @@ local function biomeAccent(m, f, s, info)
 end
 
 -------------------------------------------------------------------------------
--- 등급 장식: 좋을수록 신화 / 전설 속 괴물처럼 (뽑으면 소리 지를 만큼)
---   일반~   : 옆구리 비늘 무늬
---   고급~   : 빛나는 줄무늬, 흩날리는 꼬리 리본, 긴 수염
---   에픽~   : 뿔, 등을 따라 불꽃 갈기, 빛 오라
---   신화~   : 크리스탈 가시, 금속 갑옷, 몸을 감싸는 룬 고리
---   고대~   : 깃털 날개 (3겹), 머리 위 후광, 반짝이
---   천상~   : 불꽃에 휩싸임, 황금 왕관, 둥둥 떠 있는 빛 구슬
---   무한    : 모든 장식이 무지개, 룬 고리 2개, 무지개 오라
+-- 꾸밈 장식: 얕은 곳의 흔한 물고기는 아무것도 없이 자연스럽게,
+-- 깊은 바이옴 + 좋은 등급일수록 (fancyOf) 하나씩 더 붙어서 멋있어진다.
+-- 장식은 모두 몸 표면(머리 위, 등, 옆구리)에 뿌리가 붙어 있다 (둥둥 떠다니지 않음).
+--   2~   : 지느러미 끝 색 (꼬리지느러미 안에서)
+--   3~   : 은은한 반짝이
+--   4.5~ : 길게 흐르는 꼬리 (꼬리지느러미 안에서)
+--   5~   : 등 가시, 빛
+--   6~   : 머리 뿔
+--   7~   : 오라, 지느러미 끝이 빛남
+--   8~   : 금속 갑옷 (머리, 옆구리)
+--   9~   : 깃털 날개, 빛나는 눈
+--   10~  : 후광 (머리 위 빛 고리), 반짝이
+--   11~  : 왕관, 불꽃 (천상 등급 이상)
+--   무한 : 모든 장식이 무지개
 -------------------------------------------------------------------------------
 local function rarityOrnaments(m, f, s, info, c, body)
 	local r = f.Rarity
+	local fancy = fancyOf(f)
 	local rc = Rarities.List[r].Color
 	local rainbow = r >= 12
 	local function colorAt(i)
 		return if rainbow then RAINBOW[(i - 1) % #RAINBOW + 1] else rc
 	end
-	local boxCf, size = m:GetBoundingBox()
-	local ctr = boxCf.Position
-	local L, H, W = size.Z, size.Y, size.X
 	local head = info.Head
-	local sideX = math.max(math.abs(info.Side.Position.X), W * 0.35)
+	local sideX = math.abs(info.Side.Position.X)
 	local sideY = info.Side.Position.Y
-	local front = ctr.Z - L / 2
-	local back = ctr.Z + L / 2
+	local _, size = m:GetBoundingBox()
+	local H = info.Height or size.Y * 0.6
 
-	-- 고급~: 옆구리 비늘 (마름모 타일)
-	if r >= 1 then
-		local cols = math.clamp(math.floor(info.Len / (0.55 * s)), 2, 6)
+	if fancy >= 3 then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Name = "Shimmer"
+		sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparkle.Color = ColorSequence.new(rc)
+		sparkle.LightEmission = 0.8
+		sparkle.Rate = 2 + fancy
+		sparkle.Lifetime = NumberRange.new(0.5, 1)
+		sparkle.Speed = NumberRange.new(0.3, 1)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25 + s * 0.08), NumberSequenceKeypoint.new(1, 0) })
+		sparkle.Parent = body
+	end
+
+	-- 등 가시: 등 표면에서 자라남 (깊을수록 크리스탈)
+	if fancy >= 5 then
+		for i, cf in info.Back do
+			local h = (0.5 + fancy * 0.06) * s
+			local crystal = fancy >= 8
+			P(m, Vector3.new(0.26 * s, h, 0.26 * s), cf * CFrame.new(0, h * 0.42, 0) * CFrame.Angles(math.rad(-15), math.rad(45), 0), if crystal then colorAt(i) else darker(c, 0.3), { Glass = crystal, Transparency = if crystal then 0.15 else 0 })
+			if crystal then
+				P(m, Vector3.new(0.1 * s, h * 0.8, 0.1 * s), cf * CFrame.new(0, h * 0.42, 0) * CFrame.Angles(math.rad(-15), 0, 0), lighter(colorAt(i), 0.5), { Glow = true })
+			end
+		end
+		if not body:FindFirstChildOfClass("PointLight") then
+			addLight(body, rc, 8 + s * 2, 1 + fancy * 0.1)
+		end
+	end
+
+	-- 머리 뿔: 머리 위에서 뒤로 휘어짐
+	if fancy >= 6 then
 		for _, side in { -1, 1 } do
-			for row = -1, 1 do
-				for col = 0, cols - 1 do
-					local z = -info.Len * 0.3 + (col + (if row == 0 then 0.5 else 0)) * (info.Len * 0.6 / cols)
-					local pos = Vector3.new(side * (sideX + 0.03 * s), sideY + row * 0.3 * s, z)
-					P(m, Vector3.new(0.05, 0.26, 0.26) * s, CFrame.new(pos) * CFrame.Angles(math.rad(45), 0, 0), if (row + col) % 2 == 0 then lighter(c, 0.3) else darker(c, 0.12))
-				end
+			local cf = head * CFrame.new(side * 0.22 * s, -0.05 * s, 0.05 * s) * CFrame.Angles(math.rad(40), math.rad(side * 18), 0)
+			for seg = 1, 3 do
+				local len = (0.35 + fancy * 0.02) * s
+				local t = (0.24 - seg * 0.05) * s
+				P(m, Vector3.new(t, t, len), cf * CFrame.new(0, 0, len / 2), if seg == 3 then lighter(rc, 0.4) else lighter(c, 0.7), { Glow = seg == 3 and fancy >= 8 })
+				cf = cf * CFrame.new(0, 0, len * 0.9) * CFrame.Angles(math.rad(-22), 0, 0)
 			end
 		end
 	end
 
-	-- 고급~: 빛나는 줄무늬, 꼬리 리본, 수염
-	if r >= 2 then
-		for _, side in { -1, 1 } do
-			for k, dy in { 0.42, -0.42 } do
-				P(m, Vector3.new(0.06, 0.07, info.Len * 0.6), CFrame.new(side * (sideX + 0.06 * s), sideY + dy * s, 0), colorAt(k + (if side > 0 then 2 else 0)), { Glow = true })
-			end
-		end
-		-- 흩날리는 꼬리 리본 3가닥
-		for k = -1, 1 do
-			local cf = CFrame.new(0, ctr.Y + k * 0.35 * s, back - 0.2 * s)
-			local len = (1.2 + r * 0.08) * s
-			for seg = 1, 3 do
-				local w = (0.5 - seg * 0.12) * s
-				cf = cf * CFrame.Angles(math.rad(k * 14 + (if seg % 2 == 0 then 10 else -10)), math.rad(k * 8), 0)
-				P(m, Vector3.new(0.05, w, len), cf * CFrame.new(0, 0, len / 2), if seg % 2 == 1 then colorAt(k + 2) else lighter(c, 0.4), { Glow = seg % 2 == 1, Transparency = 0.15 + seg * 0.1 })
-				cf = cf * CFrame.new(0, 0, len)
-			end
-		end
-		-- 긴 수염 2가닥
-		for _, side in { -1, 1 } do
-			local cf = CFrame.new(side * W * 0.3, ctr.Y - H * 0.15, front + 0.3 * s) * CFrame.Angles(0, math.rad(side * 35), 0)
-			for seg = 1, 3 do
-				local len = 0.7 * s
-				cf = cf * CFrame.Angles(math.rad(-12), math.rad(side * 15), 0)
-				P(m, Vector3.new(0.07, 0.07, len) * Vector3.new(s, s, 1), cf * CFrame.new(0, 0, -len / 2), lighter(rc, 0.3), { Glow = seg == 3 })
-				cf = cf * CFrame.new(0, 0, -len)
-			end
-		end
-	end
-
-	-- 에픽~: 뿔, 불꽃 갈기, 오라
-	if r >= 4 then
-		for _, side in { -1, 1 } do
-			local cf = head * CFrame.new(side * 0.32 * s, 0.15 * s, 0.1 * s) * CFrame.Angles(math.rad(35), math.rad(side * 22), 0)
-			for seg = 1, 3 do
-				local len = (0.5 + r * 0.03) * s
-				local t = 0.26 - seg * 0.06
-				P(m, Vector3.new(t, t, len) * Vector3.new(s, s, 1), cf * CFrame.new(0, 0, len / 2), if seg == 3 then lighter(rc, 0.5) else lighter(c, 0.75), { Glow = seg == 3 })
-				cf = cf * CFrame.new(0, 0, len) * CFrame.Angles(math.rad(-25), 0, 0)
-			end
-		end
-		-- 등을 따라 불꽃 갈기
-		local n = math.clamp(math.floor(info.Len / (0.45 * s)), 4, 10)
-		for i = 0, n - 1 do
-			local z = -info.Len * 0.4 + i * (info.Len * 0.8 / (n - 1))
-			local h = (0.5 + 0.5 * math.sin(i / (n - 1) * math.pi)) * (0.8 + r * 0.06) * s
-			wedgeFin(m, Vector3.new(0.12 * s, h, 0.5 * s), CFrame.new(0, ctr.Y + H / 2 - 0.1 * s + h / 2, z), colorAt(i), true)
-		end
+	if fancy >= 7 then
 		local aura = Instance.new("ParticleEmitter")
 		aura.Name = "Aura"
 		aura.LightEmission = 1
 		aura.Color = if rainbow then ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.33, RAINBOW[3]), ColorSequenceKeypoint.new(0.66, RAINBOW[5]), ColorSequenceKeypoint.new(1, RAINBOW[6]) }) else ColorSequence.new(rc)
-		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4 * s), NumberSequenceKeypoint.new(1, 0) })
-		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 * s), NumberSequenceKeypoint.new(1, 0) })
+		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
 		aura.Lifetime = NumberRange.new(0.8, 1.6)
-		aura.Speed = NumberRange.new(0.5, 2)
+		aura.Speed = NumberRange.new(0.3, 1.2)
 		aura.SpreadAngle = Vector2.new(180, 180)
-		aura.Rate = 4 + (r - 4) * 3
+		aura.Rate = 3 + (fancy - 7) * 3
 		aura.Parent = body
 	end
 
-	-- 신화~: 크리스탈 가시, 금속 갑옷, 룬 고리
-	if r >= 6 then
-		for i, cf in info.Back do
-			local h = (1 + r * 0.08) * s
-			P(m, Vector3.new(0.35 * s, h, 0.35 * s), cf * CFrame.new(0, h * 0.45, 0) * CFrame.Angles(0, math.rad(45), math.rad((i % 2 - 0.5) * 20)), colorAt(i), { Glass = true, Transparency = 0.15 })
-			P(m, Vector3.new(0.12 * s, h * 0.8, 0.12 * s), cf * CFrame.new(0, h * 0.45, 0) * CFrame.Angles(0, 0, math.rad((i % 2 - 0.5) * 20)), lighter(colorAt(i), 0.5), { Glow = true })
-		end
-		-- 머리 갑옷 (금속)
-		P(m, Vector3.new(W * 0.8, 0.18 * s, 0.9 * s), head * CFrame.new(0, -0.05 * s, 0), if f.Biome == 8 or r >= 10 then GOLD else Color3.fromRGB(190, 195, 210), { Mat = "Foil" })
+	-- 금속 갑옷: 머리 위 판 + 옆구리 판 (몸에 딱 붙음)
+	if fancy >= 8 then
+		local metal = if f.Biome == 8 or fancy >= 11 then GOLD else Color3.fromRGB(190, 195, 210)
+		P(m, Vector3.new(sideX * 1.6, 0.16 * s, 0.8 * s), head * CFrame.new(0, 0.04 * s, 0.1 * s), metal, { Mat = "Foil" })
 		for _, side in { -1, 1 } do
-			P(m, Vector3.new(0.1 * s, H * 0.5, 0.7 * s), CFrame.new(side * (sideX + 0.1 * s), sideY, -info.Len * 0.35), if f.Biome == 8 or r >= 10 then GOLD else Color3.fromRGB(190, 195, 210), { Mat = "Foil" })
+			P(m, Vector3.new(0.08 * s, H * 0.55, 0.6 * s), CFrame.new(side * (sideX + 0.03 * s), sideY + H * 0.05, -info.Len * 0.18), metal, { Mat = "Foil" })
+			P(m, Vector3.new(0.09 * s, H * 0.12, 0.62 * s), CFrame.new(side * (sideX + 0.04 * s), sideY + H * 0.28, -info.Len * 0.18), colorAt(side + 2), { Glow = true })
 		end
-		-- 몸을 감싸는 룬 고리 (가로 고리, 무한은 세로 고리도)
-		local radius = math.max(W, H) * 0.62 + 0.5 * s
-		local rings = if rainbow then 2 else 1
-		for ring = 1, rings do
-			local tiles = 16
-			for i = 0, tiles - 1 do
-				local a = i / tiles * math.pi * 2
-				local pos, look
-				if ring == 1 then
-					pos = ctr + Vector3.new(math.cos(a) * radius, math.sin(a) * radius, 0)
-				else
-					pos = ctr + Vector3.new(math.cos(a) * radius * 1.15, 0, math.sin(a) * radius * 1.15)
+	end
+
+	-- 깃털 날개: 옆구리 표면에 뿌리
+	if fancy >= 9 then
+		local wingScale = 0.8 + (fancy - 9) * 0.15
+		for _, side in { -1, 1 } do
+			local root = CFrame.new(side * sideX * 0.9, sideY + H * 0.25, -info.Len * 0.05)
+			for layer = 0, 1 do
+				for k = 0, 4 do
+					local len = (1.2 + k * 0.3 - layer * 0.3) * s * wingScale
+					local cf = root * CFrame.Angles(0, 0, side * math.rad(18 + k * 13 + layer * 6)) * CFrame.Angles(math.rad(-6 + k * 6), 0, 0)
+					local color = if layer == 0 then WHITE else colorAt(k + 1)
+					P(m, Vector3.new(len, 0.06 * s, (0.4 - layer * 0.08) * s), cf * CFrame.new(side * len / 2, layer * 0.07 * s, layer * 0.12 * s), color, { Glow = layer == 1 and fancy >= 10, Transparency = layer * 0.1 })
 				end
-				look = CFrame.lookAt(pos, ctr)
-				P(m, Vector3.new(0.5 * s, 0.12 * s, 0.06 * s), look * CFrame.Angles(0, 0, math.rad(90)), colorAt(i), { Glow = i % 2 == 0, Transparency = if i % 2 == 0 then 0.1 else 0.4 })
 			end
 		end
 	end
 
-	-- 고대~: 깃털 날개 3겹, 후광, 반짝이
-	if r >= 8 then
-		local wingScale = 1 + (r - 8) * 0.18
-		for _, side in { -1, 1 } do
-			local root = CFrame.new(side * sideX, ctr.Y + H * 0.2, -info.Len * 0.1)
-			for layer = 0, 2 do
-				for k = 0, 4 do
-					local len = (1.4 + k * 0.35 - layer * 0.3) * s * wingScale
-					local angle = math.rad(15 + k * 14 + layer * 6)
-					local cf = root * CFrame.Angles(0, 0, side * angle) * CFrame.Angles(math.rad(-8 + k * 6), 0, 0)
-					local color = if layer == 0 then WHITE else colorAt(k + layer)
-					P(m, Vector3.new(len, 0.06 * s, (0.45 - layer * 0.08) * s), cf * CFrame.new(side * len / 2, layer * 0.08 * s, layer * 0.15 * s), color, { Glow = layer == 1, Glass = layer == 2, Transparency = layer * 0.15 })
-				end
-			end
-		end
-		-- 머리 위 후광
+	-- 후광: 머리 위의 빛 고리 (신비한 빛이라 떠 있어도 됨)
+	if fancy >= 10 then
 		for i = 0, 11 do
 			local a = i / 12 * math.pi * 2
-			P(m, Vector3.new(0.22, 0.1, 0.4) * s, head * CFrame.new(math.cos(a) * 0.75 * s, 1.1 * s, math.sin(a) * 0.75 * s) * CFrame.Angles(0, -a, 0), if rainbow then colorAt(i) else Color3.fromRGB(255, 245, 180), { Glow = true })
+			P(m, Vector3.new(0.2, 0.08, 0.36) * s, head * CFrame.new(math.cos(a) * 0.6 * s, 0.9 * s, math.sin(a) * 0.6 * s) * CFrame.Angles(0, -a, 0), if rainbow then colorAt(i) else Color3.fromRGB(255, 245, 180), { Glow = true })
 		end
 		local sparkles = Instance.new("Sparkles")
 		sparkles.SparkleColor = rc
 		sparkles.Parent = body
 	end
 
-	-- 천상~: 불꽃, 황금 왕관, 빛 구슬
-	if r >= 10 then
-		local fire = Instance.new("Fire")
-		fire.Color = rc
-		fire.SecondaryColor = lighter(rc, 0.6)
-		fire.Size = 2 + s * 1.5
-		fire.Heat = 6
-		fire.Parent = body
+	-- 왕관 (머리 위에 얹음) + 불꽃
+	if fancy >= 11 then
+		P(m, Vector3.new(0.9 * s, 0.14 * s, 0.7 * s), head * CFrame.new(0, 0.07 * s, -0.05 * s), GOLD, { Mat = "Foil" })
 		for i = 0, 4 do
-			local a = (i - 2) * 0.35
-			wedgeFin(m, Vector3.new(0.15 * s, (0.6 + (if i == 2 then 0.4 else 0)) * s, 0.35 * s), head * CFrame.new(math.sin(a) * 0.5 * s, 0.45 * s, -math.cos(a) * 0.2 * s) * CFrame.Angles(0, a, 0), GOLD, false)
+			local a = (i - 2) * 0.4
+			wedgeFin(m, Vector3.new(0.1 * s, (0.35 + (if i == 2 then 0.2 else 0)) * s, 0.22 * s), head * CFrame.new(math.sin(a) * 0.4 * s, 0.3 * s + (if i == 2 then 0.1 * s else 0), -math.cos(a) * 0.25 * s) * CFrame.Angles(0, a, 0), GOLD, false)
 		end
-		for i = 0, 5 do
-			local a = i / 6 * math.pi * 2
-			ball(m, 0.4 * s, CFrame.new(ctr + Vector3.new(math.cos(a) * (W * 0.9 + s), H * 0.6, math.sin(a) * (L * 0.45 + 0.5 * s))), colorAt(i), { Glow = true })
+		ball(m, 0.2 * s, head * CFrame.new(0, 0.2 * s, -0.42 * s), colorAt(3), { Glow = true })
+		if r >= 10 then
+			local fire = Instance.new("Fire")
+			fire.Color = rc
+			fire.SecondaryColor = lighter(rc, 0.6)
+			fire.Size = 2 + s * 1.2
+			fire.Heat = 5
+			fire.Parent = body
 		end
 	end
 
-	-- 바이옴 특별 효과 (좋은 등급)
-	if r >= 7 then
-		if f.Biome == 7 and r < 10 then
+	-- 바이옴 특별 효과 (깊고 좋은 물고기)
+	if fancy >= 8 then
+		if f.Biome == 7 and fancy < 11 then
 			local fire = Instance.new("Fire")
 			fire.Color = Color3.fromRGB(255, 120, 30)
 			fire.SecondaryColor = Color3.fromRGB(255, 220, 80)
 			fire.Size = 1.5 + s
 			fire.Heat = 4
 			fire.Parent = body
-		elseif f.Biome == 4 then
-			-- 얼음 왕관
+		elseif f.Biome == 4 and fancy < 11 then
+			-- 얼음 왕관 (머리 위에 박힘)
 			for i = 0, 5 do
 				local a = i / 6 * math.pi * 2
-				P(m, Vector3.new(0.25, 0.9, 0.25) * s, head * CFrame.new(math.cos(a) * 0.45 * s, 0.4 * s, math.sin(a) * 0.45 * s) * CFrame.Angles(math.cos(a) * 0.3, 0, math.sin(a) * 0.3), Color3.fromRGB(200, 245, 255), { Glass = true, Transparency = 0.1 })
+				P(m, Vector3.new(0.22, 0.8, 0.22) * s, head * CFrame.new(math.cos(a) * 0.35 * s, 0.32 * s, math.sin(a) * 0.35 * s) * CFrame.Angles(math.cos(a) * 0.3, 0, math.sin(a) * 0.3), Color3.fromRGB(200, 245, 255), { Glass = true, Transparency = 0.1 })
 			end
 		elseif f.Biome == 6 then
 			local smoke = Instance.new("Smoke")
@@ -716,14 +874,6 @@ local function emitter(parent, color: ColorSequence, rate, size, speed, lifetime
 	return e
 end
 
-local function addLight(parent, color, range, brightness)
-	local l = Instance.new("PointLight")
-	l.Color = color
-	l.Range = range
-	l.Brightness = brightness
-	l.Parent = parent
-	return l
-end
 
 -- 천상 특성: 하얀 깃털 날개 + 머리 위 노란 링
 local function celestialWings(m, s, info)
@@ -865,23 +1015,6 @@ function FishModel.Build(fish, showLabel: boolean?)
 		local body, info = builder(model, fish.Color, scale, fish)
 		biomeAccent(model, fish, scale, info)
 		rarityOrnaments(model, fish, scale, info, fish.Color, body)
-		if fish.Rarity >= 5 and not body:FindFirstChildOfClass("PointLight") then
-			local light = Instance.new("PointLight")
-			light.Color = rarity.Color
-			light.Range = 10 + scale * 2
-			light.Brightness = 2
-			light.Parent = body
-		end
-		if fish.Rarity >= 3 then
-			local sparkle = Instance.new("ParticleEmitter")
-			sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-			sparkle.Color = ColorSequence.new(rarity.Color)
-			sparkle.Rate = 4 + fish.Rarity * 2
-			sparkle.Lifetime = NumberRange.new(0.6, 1.2)
-			sparkle.Speed = NumberRange.new(1, 3)
-			sparkle.Size = NumberSequence.new(0.3 + scale * 0.1)
-			sparkle.Parent = body
-		end
 		model.PrimaryPart = body
 		Lego.Apply(model)
 		for _, d in model:GetDescendants() do
@@ -933,87 +1066,289 @@ function FishModel.Build(fish, showLabel: boolean?)
 end
 
 -------------------------------------------------------------------------------
--- 미끼 모델 (미끼마다 모양이 다름). Model 을 돌려준다 (PrimaryPart = 가운데)
+-- 미끼 모델 (미끼 모양 Style 마다 다름). Model 을 돌려준다 (PrimaryPart = 가운데)
 -------------------------------------------------------------------------------
+local BAIT_BUILD = {}
+
+function BAIT_BUILD.worm(m, c, s, glow, col)
+	local core
+	for i = 0, 5 do
+		local p = P(m, Vector3.new(0.38, 0.38, 0.45) * s, CFrame.new(math.sin(i * 1.2) * 0.25 * s, math.cos(i * 0.9) * 0.15 * s, (i - 2.5) * 0.38 * s), col(i, if i % 2 == 0 then c else darker(c, 0.15)), { Glow = glow and i % 2 == 0 })
+		if i == 3 then
+			core = p
+		end
+	end
+	P(m, Vector3.new(0.43, 0.43, 0.15) * s, CFrame.new(0, 0, -0.3 * s), lighter(c, 0.3))
+	return core
+end
+
+function BAIT_BUILD.dough(m, c, s)
+	local core = ball(m, 0.9 * s, CFrame.new(), c)
+	ball(m, 0.55 * s, CFrame.new(0.3 * s, 0.25 * s, 0.1 * s), lighter(c, 0.2))
+	ball(m, 0.5 * s, CFrame.new(-0.3 * s, -0.15 * s, 0.2 * s), darker(c, 0.08))
+	return core
+end
+
+function BAIT_BUILD.corn(m, c, s)
+	local core = P(m, Vector3.new(0.5, 0.5, 0.5) * s, CFrame.new(), c)
+	for i = 0, 2 do
+		P(m, Vector3.new(0.45, 0.45, 0.45) * s, CFrame.new((i - 1) * 0.5 * s, 0.1 * s * (i % 2), 0.35 * s) * CFrame.Angles(0, i, 0), lighter(c, 0.1 * i))
+	end
+	return core
+end
+
+function BAIT_BUILD.shrimp(m, c, s, glow, col)
+	local core
+	for i = 0, 4 do
+		local p = P(m, Vector3.new(0.6 - i * 0.07, 0.55 - i * 0.06, 0.4) * s, CFrame.new(0, -i * i * 0.04 * s, (i - 2) * 0.35 * s) * CFrame.Angles(math.rad(-i * 12), 0, 0), col(i, if i % 2 == 0 then c else lighter(c, 0.25)), { Glow = glow })
+		if i == 2 then
+			core = p
+		end
+	end
+	P(m, Vector3.new(0.6, 0.1, 0.35) * s, CFrame.new(0, -0.7 * s, 0.9 * s) * CFrame.Angles(math.rad(-60), 0, 0), lighter(c, 0.2))
+	for _, side in { -1, 1 } do
+		P(m, Vector3.new(0.04, 0.04, 1.2) * s, CFrame.new(side * 0.15 * s, 0.2 * s, -1.3 * s) * CFrame.Angles(math.rad(20), math.rad(side * 15), 0), darker(c, 0.2))
+		ball(m, 0.14 * s, CFrame.new(side * 0.18 * s, 0.25 * s, -0.75 * s), BLACK)
+	end
+	return core
+end
+
+function BAIT_BUILD.bug(m, c, s)
+	local core = P(m, Vector3.new(0.45, 0.4, 0.9) * s, CFrame.new(), c)
+	ball(m, 0.4 * s, CFrame.new(0, 0.05 * s, -0.55 * s), darker(c, 0.2))
+	for _, side in { -1, 1 } do
+		P(m, Vector3.new(0.06, 0.6, 0.06) * s, CFrame.new(side * 0.3 * s, -0.1 * s, 0.25 * s) * CFrame.Angles(math.rad(-40), 0, math.rad(side * 30)), darker(c, 0.3))
+		P(m, Vector3.new(0.03, 0.03, 0.8) * s, CFrame.new(side * 0.1 * s, 0.2 * s, -1 * s) * CFrame.Angles(math.rad(25), math.rad(side * 20), 0), darker(c, 0.3))
+		P(m, Vector3.new(0.05, 0.25, 0.7) * s, CFrame.new(side * 0.2 * s, 0.2 * s, 0.1 * s), lighter(c, 0.2), { Transparency = 0.3 })
+	end
+	return core
+end
+
+function BAIT_BUILD.roe(m, c, s, glow, col)
+	local core = ball(m, 0.4 * s, CFrame.new(), c, { Glow = glow })
+	for i = 0, 6 do
+		local a = i / 7 * math.pi * 2
+		ball(m, 0.36 * s, CFrame.new(math.cos(a) * 0.32 * s, math.sin(i * 1.7) * 0.15 * s, math.sin(a) * 0.32 * s), col(i, lighter(c, 0.15)), { Transparency = 0.15, Glow = glow and i % 2 == 0 })
+	end
+	return core
+end
+
+function BAIT_BUILD.squid(m, c, s)
+	local core = P(m, Vector3.new(0.6, 0.6, 1) * s, CFrame.new(), c)
+	wedgeFin(m, Vector3.new(0.1, 0.4, 0.5) * s, CFrame.new(0, 0.3 * s, 0.3 * s), lighter(c, 0.2))
+	for i = 0, 3 do
+		P(m, Vector3.new(0.1, 0.1, 0.7) * s, CFrame.new((i - 1.5) * 0.14 * s, -0.1 * s, -0.8 * s) * CFrame.Angles(math.rad(-10 + i * 6), 0, 0), lighter(c, 0.3))
+	end
+	return core
+end
+
+function BAIT_BUILD.minnow(m, c, s, glow)
+	local core = P(m, Vector3.new(0.4, 0.55, 1.1) * s, CFrame.new(), c, { Glow = glow })
+	P(m, Vector3.new(0.42, 0.2, 0.9) * s, CFrame.new(0, -0.2 * s, 0.05 * s), lighter(c, 0.5))
+	P(m, Vector3.new(0.3, 0.4, 0.3) * s, CFrame.new(0, 0, -0.65 * s), c)
+	P(m, Vector3.new(0.35, 0.08, 0.4) * s, CFrame.new(0, -0.15 * s, -0.95 * s) * CFrame.Angles(math.rad(25), 0, 0), Color3.fromRGB(240, 240, 250), { Transparency = 0.3 })
+	for _, side in { -1, 1 } do
+		P(m, Vector3.new(0.06, 0.4, 0.45) * s, CFrame.new(0, side * 0.15 * s, 0.75 * s) * CFrame.Angles(math.rad(-side * 30), 0, 0), darker(c, 0.15))
+		ball(m, 0.16 * s, CFrame.new(side * 0.17 * s, 0.08 * s, -0.55 * s), BLACK)
+	end
+	return core
+end
+
+function BAIT_BUILD.fly(m, c, s, glow, col)
+	local core = P(m, Vector3.new(0.3, 0.3, 0.8) * s, CFrame.new(), darker(c, 0.3))
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		P(m, Vector3.new(0.12, 0.12, 1) * s, CFrame.new(0, 0, 0.2 * s) * CFrame.Angles(math.cos(a) * 0.5, math.sin(a) * 0.5, 0) * CFrame.new(0, 0, 0.5 * s), col(i, if i % 2 == 0 then c else lighter(c, 0.4)), { Glow = glow })
+	end
+	P(m, Vector3.new(0.05, 0.05, 0.4) * s, CFrame.new(0, -0.15 * s, -0.5 * s), Color3.fromRGB(80, 80, 90))
+	return core
+end
+
+function BAIT_BUILD.spoon(m, c, s, glow)
+	local core = P(m, Vector3.new(0.7, 0.2, 1.1) * s, CFrame.new(), c, { Glow = glow, Mat = "Metal" })
+	P(m, Vector3.new(0.5, 0.22, 0.8) * s, CFrame.new(), lighter(c, 0.3), { Mat = "Metal" })
+	P(m, Vector3.new(0.06, 0.06, 0.5) * s, CFrame.new(0, -0.1 * s, 0.8 * s), Color3.fromRGB(80, 80, 90))
+	P(m, Vector3.new(0.06, 0.4, 0.06) * s, CFrame.new(0, -0.3 * s, 1.05 * s), Color3.fromRGB(80, 80, 90))
+	return core
+end
+
+function BAIT_BUILD.crab(m, c, s)
+	local core = P(m, Vector3.new(0.3, 0.3, 1) * s, CFrame.new(), c)
+	P(m, Vector3.new(0.5, 0.45, 0.6) * s, CFrame.new(0, 0, -0.7 * s), darker(c, 0.1))
+	P(m, Vector3.new(0.18, 0.18, 0.5) * s, CFrame.new(0.12 * s, 0.12 * s, -1.15 * s) * CFrame.Angles(0, math.rad(-15), 0), lighter(c, 0.3))
+	P(m, Vector3.new(0.18, 0.18, 0.45) * s, CFrame.new(-0.12 * s, -0.08 * s, -1.1 * s) * CFrame.Angles(0, math.rad(15), 0), lighter(c, 0.3))
+	return core
+end
+
+function BAIT_BUILD.jig(m, c, s, glow, col)
+	local core = ball(m, 0.6 * s, CFrame.new(0, 0, -0.3 * s), c, { Glow = glow })
+	ball(m, 0.2 * s, CFrame.new(0.22 * s, 0.1 * s, -0.45 * s), WHITE)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		P(m, Vector3.new(0.08, 0.08, 0.9) * s, CFrame.new(math.cos(a) * 0.18 * s, math.sin(a) * 0.18 * s, 0.35 * s) * CFrame.Angles(math.sin(a) * 0.3, -math.cos(a) * 0.3, 0), col(i, if i % 2 == 0 then lighter(c, 0.3) else darker(c, 0.2)), { Glow = glow and i % 2 == 0 })
+	end
+	return core
+end
+
+function BAIT_BUILD.crystal(m, c, s, glow, col)
+	local core = P(m, Vector3.new(0.45, 1.1, 0.45) * s, CFrame.Angles(0, math.rad(45), 0), c, { Glass = true, Transparency = 0.15 })
+	P(m, Vector3.new(0.18, 0.9, 0.18) * s, CFrame.new(), lighter(c, 0.5), { Glow = true })
+	for i = 0, 3 do
+		local a = i / 4 * math.pi * 2
+		P(m, Vector3.new(0.25, 0.6, 0.25) * s, CFrame.new(math.cos(a) * 0.3 * s, -0.25 * s, math.sin(a) * 0.3 * s) * CFrame.Angles(math.sin(a) * 0.6, math.rad(45), -math.cos(a) * 0.6), col(i, lighter(c, 0.2)), { Glass = true, Transparency = 0.2, Glow = glow and i % 2 == 0 })
+	end
+	return core
+end
+
+function BAIT_BUILD.jelly(m, c, s)
+	local core = ball(m, 0.9 * s, CFrame.new(), c, { Glow = true, Transparency = 0.25 })
+	P(m, Vector3.new(0.95, 0.2, 0.95) * s, CFrame.new(0, -0.2 * s, 0), lighter(c, 0.4), { Transparency = 0.2 })
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		P(m, Vector3.new(0.07, 0.9, 0.07) * s, CFrame.new(math.cos(a) * 0.25 * s, -0.7 * s, math.sin(a) * 0.25 * s), lighter(c, 0.3), { Transparency = 0.2 })
+	end
+	return core
+end
+
+function BAIT_BUILD.shell(m, c, s)
+	local core = P(m, Vector3.new(1, 0.2, 0.9) * s, CFrame.new(0, -0.15 * s, 0), c)
+	P(m, Vector3.new(1, 0.2, 0.9) * s, CFrame.new(0, 0.2 * s, 0.2 * s) * CFrame.Angles(math.rad(-30), 0, 0), lighter(c, 0.1))
+	ball(m, 0.45 * s, CFrame.new(0, 0.05 * s, -0.05 * s), WHITE, { Glow = true })
+	return core
+end
+
+function BAIT_BUILD.flame(m, c, s)
+	local core = ball(m, 0.7 * s, CFrame.new(), c, { Glow = true })
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		P(m, Vector3.new(0.22, 0.7, 0.22) * s, CFrame.new(math.cos(a) * 0.25 * s, 0.35 * s, math.sin(a) * 0.25 * s) * CFrame.Angles(math.sin(a) * 0.4, 0, -math.cos(a) * 0.4), lighter(c, 0.3), { Glow = true })
+	end
+	P(m, Vector3.new(0.7, 0.35, 0.7) * s, CFrame.new(0, -0.3 * s, 0), darker(c, 0.6))
+	local fire = Instance.new("Fire")
+	fire.Color = c
+	fire.SecondaryColor = lighter(c, 0.5)
+	fire.Size = 1.5 * s
+	fire.Heat = 4
+	fire.Parent = core
+	return core
+end
+
+function BAIT_BUILD.star(m, c, s, _glow, col)
+	local core = ball(m, 0.6 * s, CFrame.new(), lighter(c, 0.4), { Glow = true })
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		P(m, Vector3.new(0.25, 0.25, 0.7) * s, CFrame.lookAt(Vector3.zero, Vector3.new(math.cos(a), math.sin(a), 0)) * CFrame.new(0, 0, -0.45 * s), col(i, c), { Glow = true })
+	end
+	return core
+end
+
+function BAIT_BUILD.orb(m, c, s, _glow, col)
+	local core = ball(m, 0.85 * s, CFrame.new(), c, { Glow = c.R + c.G + c.B > 0.6 })
+	for i = 0, 9 do
+		local a = i / 10 * math.pi * 2
+		P(m, Vector3.new(0.2, 0.06, 0.12) * s, CFrame.new(math.cos(a) * 0.75 * s, 0, math.sin(a) * 0.75 * s) * CFrame.Angles(0, -a, 0), col(i, lighter(c, 0.5)), { Glow = true })
+	end
+	return core
+end
+
+function BAIT_BUILD.lantern(m, c, s)
+	local core = ball(m, 0.7 * s, CFrame.new(), c, { Glow = true })
+	P(m, Vector3.new(0.5, 0.12, 0.5) * s, CFrame.new(0, 0.4 * s, 0), Color3.fromRGB(70, 60, 50))
+	P(m, Vector3.new(0.5, 0.12, 0.5) * s, CFrame.new(0, -0.4 * s, 0), Color3.fromRGB(70, 60, 50))
+	P(m, Vector3.new(0.06, 0.6, 0.06) * s, CFrame.new(0, 0.75 * s, 0), Color3.fromRGB(70, 60, 50))
+	return core
+end
+
+function BAIT_BUILD.gem(m, c, s, glow)
+	local core = P(m, Vector3.new(0.7, 0.7, 0.7) * s, CFrame.Angles(math.rad(45), math.rad(45), 0), c, { Glass = true, Transparency = 0.1 })
+	P(m, Vector3.new(0.35, 0.35, 0.35) * s, CFrame.Angles(math.rad(45), math.rad(45), 0), lighter(c, 0.5), { Glow = glow })
+	P(m, Vector3.new(0.9, 0.12, 0.9) * s, CFrame.Angles(0, math.rad(45), 0), GOLD, { Mat = "Foil" })
+	return core
+end
+
+function BAIT_BUILD.feather(m, c, s, glow, col)
+	local core = P(m, Vector3.new(0.06, 0.06, 1.6) * s, CFrame.new(), darker(c, 0.2))
+	for i = 0, 6 do
+		local w = (0.5 - math.abs(i - 3) * 0.08) * s
+		for _, side in { -1, 1 } do
+			P(m, Vector3.new(w, 0.04 * s, 0.18 * s), CFrame.new(side * w / 2, 0, (-0.6 + i * 0.2) * s) * CFrame.Angles(0, math.rad(side * 25), 0), col(i, if i % 2 == 0 then c else lighter(c, 0.35)), { Glow = glow and i % 2 == 0 })
+		end
+	end
+	return core
+end
+
+function BAIT_BUILD.trident(m, c, s)
+	local core = P(m, Vector3.new(0.12, 0.12, 1.4) * s, CFrame.new(), c, { Mat = "Foil" })
+	P(m, Vector3.new(0.6, 0.1, 0.1) * s, CFrame.new(0, 0, -0.7 * s), c, { Mat = "Foil" })
+	for _, x in { -0.25, 0, 0.25 } do
+		wedgeFin(m, Vector3.new(0.1, 0.12, 0.45) * s, CFrame.new(x * s, 0, -0.95 * s) * CFrame.Angles(math.rad(-90), 0, 0), lighter(c, 0.4), true)
+	end
+	ball(m, 0.25 * s, CFrame.new(0, 0, -0.55 * s), Color3.fromRGB(90, 220, 255), { Glow = true })
+	return core
+end
+
+function BAIT_BUILD.pearl(m, c, s)
+	local core = ball(m, 1 * s, CFrame.new(), c, { Glow = true })
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		P(m, Vector3.new(0.12, 0.12, 0.12) * s, CFrame.new(math.cos(a) * 0.8 * s, math.sin(a) * 0.15 * s, math.sin(a) * 0.8 * s), WHITE, { Glow = true })
+	end
+	return core
+end
+
+function BAIT_BUILD.comet(m, c, s)
+	local core = ball(m, 0.7 * s, CFrame.new(), lighter(c, 0.5), { Glow = true })
+	for k = 1, 4 do
+		ball(m, (0.6 - k * 0.1) * s, CFrame.new(0, 0, k * 0.35 * s), c, { Glow = true, Transparency = k * 0.15 })
+	end
+	return core
+end
+
+function BAIT_BUILD.rune(m, c, s)
+	local core = P(m, Vector3.new(0.8, 1, 0.3) * s, CFrame.new(), Color3.fromRGB(110, 105, 120))
+	P(m, Vector3.new(0.1, 0.7, 0.32) * s, CFrame.new(0, 0, 0), c, { Glow = true })
+	P(m, Vector3.new(0.5, 0.1, 0.32) * s, CFrame.new(0, 0.15 * s, 0) * CFrame.Angles(0, 0, math.rad(30)), c, { Glow = true })
+	P(m, Vector3.new(0.5, 0.1, 0.32) * s, CFrame.new(0, -0.2 * s, 0) * CFrame.Angles(0, 0, math.rad(-30)), c, { Glow = true })
+	return core
+end
+
+function BAIT_BUILD.galaxy(m, c, s, _glow, col)
+	local core = ball(m, 0.6 * s, CFrame.new(), WHITE, { Glow = true })
+	for arm = 0, 1 do
+		for k = 0, 7 do
+			local a = arm * math.pi + k * 0.45
+			local r = (0.35 + k * 0.1) * s
+			ball(m, (0.28 - k * 0.025) * s, CFrame.new(math.cos(a) * r, 0, math.sin(a) * r), col(k + arm * 3, lighter(c, k * 0.05)), { Glow = true })
+		end
+	end
+	return core
+end
+
 function FishModel.BuildBait(baitId: string)
 	local bait = Baits.Get(baitId) or Baits.Get(Baits.Default)
 	local m = Instance.new("Model")
 	m.Name = "Bait_" .. bait.Id
 	local c = bait.Color
-	local glow = bait.Neon
-	local s = bait.Size
-	local core
-	if bait.Id == "worm" or bait.Id == "goldWorm" then
-		-- 꿈틀 지렁이: 마디 5개
-		for i = 0, 4 do
-			local p = P(m, Vector3.new(0.4, 0.4, 0.5) * s, CFrame.new(math.sin(i * 1.2) * 0.25 * s, math.cos(i * 0.9) * 0.15 * s, (i - 2) * 0.42 * s), if i % 2 == 0 then c else darker(c, 0.12), { Glow = glow and i % 2 == 0 })
-			if i == 2 then
-				core = p
-			end
-		end
-		P(m, Vector3.new(0.44, 0.44, 0.15) * s, CFrame.new(0, 0, -0.2 * s), lighter(c, 0.3))
-	elseif bait.Id == "shrimp" or bait.Id == "rainbowShrimp" then
-		for i = 0, 4 do
-			local col = if bait.Id == "rainbowShrimp" then RAINBOW[i + 1] else (if i % 2 == 0 then c else lighter(c, 0.25))
-			local p = P(m, Vector3.new(0.6 - i * 0.07, 0.55 - i * 0.06, 0.4) * s, CFrame.new(0, -i * i * 0.04 * s, (i - 2) * 0.35 * s) * CFrame.Angles(math.rad(-i * 12), 0, 0), col, { Glow = glow })
-			if i == 2 then
-				core = p
-			end
-		end
-		P(m, Vector3.new(0.6, 0.1, 0.35) * s, CFrame.new(0, -0.7 * s, 0.9 * s) * CFrame.Angles(math.rad(-60), 0, 0), lighter(c, 0.2))
-		for _, side in { -1, 1 } do
-			P(m, Vector3.new(0.04, 0.04, 1.2) * s, CFrame.new(side * 0.15 * s, 0.2 * s, -1.3 * s) * CFrame.Angles(math.rad(20), math.rad(side * 15), 0), darker(c, 0.2))
-			ball(m, 0.14 * s, CFrame.new(side * 0.18 * s, 0.25 * s, -0.75 * s), BLACK)
-		end
-	elseif bait.Id == "squid" then
-		core = P(m, Vector3.new(0.6, 0.6, 1) * s, CFrame.new(), c)
-		wedgeFin(m, Vector3.new(0.1, 0.4, 0.5) * s, CFrame.new(0, 0.3 * s, 0.3 * s), lighter(c, 0.2))
-		for i = 0, 3 do
-			P(m, Vector3.new(0.1, 0.1, 0.7) * s, CFrame.new((i - 1.5) * 0.14 * s, -0.1 * s, -0.8 * s) * CFrame.Angles(math.rad(-10 + i * 6), 0, 0), Color3.fromRGB(240, 200, 200))
-		end
-	elseif bait.Id == "spoon" then
-		core = ball(m, 1 * s, CFrame.new(), c, { Glow = true })
-		core.Size = Vector3.new(0.7, 0.25, 1.1) * s
-		core.Shape = Enum.PartType.Block
-		P(m, Vector3.new(0.5, 0.27, 0.8) * s, CFrame.new(), Color3.fromRGB(255, 80, 80))
-		P(m, Vector3.new(0.06, 0.06, 0.5) * s, CFrame.new(0, -0.1 * s, 0.8 * s), Color3.fromRGB(80, 80, 90))
-		P(m, Vector3.new(0.06, 0.4, 0.06) * s, CFrame.new(0, -0.3 * s, 1.05 * s), Color3.fromRGB(80, 80, 90))
-	elseif bait.Id == "starLure" then
-		core = ball(m, 0.6 * s, CFrame.new(), lighter(c, 0.4), { Glow = true })
-		for i = 0, 4 do
-			local a = i / 5 * math.pi * 2
-			P(m, Vector3.new(0.25, 0.25, 0.7) * s, CFrame.lookAt(Vector3.zero, Vector3.new(math.cos(a), math.sin(a), 0)) * CFrame.new(0, 0, -0.45 * s), c, { Glow = true })
-		end
-	else -- 우주 진주
-		core = ball(m, 1 * s, CFrame.new(), c, { Glow = true })
-		for i = 0, 7 do
-			local a = i / 8 * math.pi * 2
-			P(m, Vector3.new(0.12, 0.12, 0.12) * s, CFrame.new(math.cos(a) * 0.8 * s, math.sin(a) * 0.15 * s, math.sin(a) * 0.8 * s), WHITE, { Glow = true })
-		end
+	local function col(i, fallback)
+		return if bait.Rainbow then RAINBOW[i % #RAINBOW + 1] else fallback
 	end
+	local builder = BAIT_BUILD[bait.Style] or BAIT_BUILD.worm
+	local core = builder(m, c, bait.Size, bait.Neon, col)
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CanQuery = false
-		end
-	end
-	m.PrimaryPart = core
-	-- 미끼는 레고 느낌 없이 매끈하게 (반짝이는 미끼는 살짝 금속 느낌)
-	for _, d in m:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Material = if bait.Id == "spoon" then Enum.Material.Metal else Enum.Material.SmoothPlastic
+			-- 미끼는 레고 느낌 없이 매끈하게
+			local mat = d:GetAttribute("Mat")
+			d.Material = if d:GetAttribute("Glow") then Enum.Material.Neon elseif d:GetAttribute("Glass") then Enum.Material.Glass elseif mat then Enum.Material[mat] else Enum.Material.SmoothPlastic
 			d.TopSurface = Enum.SurfaceType.Smooth
 			d.BottomSurface = Enum.SurfaceType.Smooth
 		end
 	end
-	for _, d in m:GetDescendants() do
-		if d:IsA("BasePart") and d:GetAttribute("Glow") then
-			d.Material = Enum.Material.Neon
-		end
-	end
-	if glow then
+	m.PrimaryPart = core
+	if bait.Neon then
 		local light = Instance.new("PointLight")
 		light.Color = c
-		light.Range = 6
+		light.Range = 6 + bait.Tier * 0.5
 		light.Brightness = 1.5
 		light.Parent = core
 	end

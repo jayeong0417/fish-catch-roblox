@@ -8,7 +8,7 @@ local FishView = {}
 
 local function strip(model)
 	for _, d in model:GetDescendants() do
-		if d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") then
+		if d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") or d:IsA("Fire") or d:IsA("Sparkles") or d:IsA("Smoke") then
 			d:Destroy()
 		end
 	end

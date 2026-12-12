@@ -46,7 +46,7 @@ function Ambient.Start()
 		local model = FishModel.Build(fish, false)
 		model:ScaleTo(scale)
 		for _, d in model:GetDescendants() do
-			if d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+			if d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("Fire") or d:IsA("Sparkles") or d:IsA("Smoke") then
 				d:Destroy()
 			end
 		end

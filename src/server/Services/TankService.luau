@@ -126,7 +126,7 @@ function TankService.Render(player: Player)
 			local z = plot.Center.Z - inner / 2 + spacingZ * (row + 0.5)
 			local y = plot.Center.Y + 2.2 + layer * 3.2 + (col % 2) * 0.6
 			local model = FishModel.Build(fish, true)
-			fitModel(model, 3.2)
+			fitModel(model, 3.2 + fish.Rarity * 0.2) -- 좋은 등급은 날개/고리까지 들어가게 조금 더 크게
 			-- 옆으로 헤엄치는 방향 (줄마다 반대로)
 			local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(if row % 2 == 0 then 90 else -90), 0)
 			model:PivotTo(cf)

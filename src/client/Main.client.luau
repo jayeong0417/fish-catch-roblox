@@ -14,6 +14,7 @@ local Format = require(Shared.Format)
 local Biomes = require(Shared.Biomes)
 local Baits = require(Shared.Baits)
 local Layout = require(Shared.Layout)
+local Fishing = require(Shared.Fishing)
 local Kit = require(script.Parent:WaitForChild("UIKit"))
 local FishView = require(script.Parent:WaitForChild("FishView"))
 require(script.Parent:WaitForChild("WorkoutAnimator")).Start()
@@ -305,9 +306,9 @@ Kit.button(holdingBar, "✕", T.Red, function()
 	Remotes.Get("CancelHold"):FireServer()
 end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 
--- 파워 게이지: 레고 블록 칸 10개 x1 ~ x10 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다.
--- 하얀 바가 있는 칸이 배율: xk 칸에서 던지면 최대 깊이의 k/10 (x1 = 10%, x10 = 100%) 까지 내려간다
-local SEGMENTS = 10
+-- 파워 게이지: 레고 블록 칸 20개 (초록 -> 노랑 -> 빨강) 위를 하얀 바가 왔다 갔다.
+-- 하얀 바가 있는 칸 k: 20칸 = 내 최대 거리, 한 칸 낮을 때마다 1m 씩만 짧아진다 (Fishing.DepthFor)
+local SEGMENTS = Fishing.GaugeSteps
 local cellFrames = {}
 local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, Parent = bottom })
 local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 28), TextStrokeTransparency = 0 })
@@ -315,14 +316,14 @@ local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 46), Size = UD
 Kit.corner(gaugeBg, 8)
 Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 4, Parent = gaugeBg })
 local cells = Kit.new("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), BackgroundTransparency = 1, Parent = gaugeBg })
-Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = cells })
+Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = cells })
 for i = 1, SEGMENTS do
 	local a = (i - 1) / (SEGMENTS - 1)
 	local color = if a < 0.5 then T.Green:Lerp(T.Yellow, a * 2) else T.Yellow:Lerp(T.Red, (a - 0.5) * 2)
-	local cell = Kit.new("Frame", { Size = UDim2.new(1 / SEGMENTS, -6 + 6 / SEGMENTS, 1, 0), BackgroundColor3 = color, LayoutOrder = i, Parent = cells })
-	Kit.brick(cell, 10)
-	local mult = Kit.label(cell, "x" .. i, { Size = UDim2.fromScale(1, 1), ZIndex = 4, TextStrokeTransparency = 0 })
-	mult:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 24
+	local cell = Kit.new("Frame", { Size = UDim2.new(1 / SEGMENTS, -3 + 3 / SEGMENTS, 1, 0), BackgroundColor3 = color, LayoutOrder = i, Parent = cells })
+	Kit.brick(cell, 7)
+	local mult = Kit.label(cell, tostring(i), { Size = UDim2.fromScale(1, 1), ZIndex = 4, TextStrokeTransparency = 0 })
+	mult:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 18
 	cellFrames[i] = { Frame = cell, Color = color, Label = mult }
 end
 local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 24), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
@@ -415,7 +416,7 @@ RunService.RenderStepped:Connect(function()
 		local phase = t % 2
 		local pos = if phase <= 1 then phase else 2 - phase
 		powerBar.Position = UDim2.new(pos, 6 - 12 * pos, 0.5, 0)
-		-- 하얀 바가 있는 칸 = 배율 (x1 ~ x10)
+		-- 하얀 바가 있는 칸 (1 ~ 20)
 		local k = math.clamp(math.floor(pos * SEGMENTS) + 1, 1, SEGMENTS)
 		power = k / SEGMENTS
 		for i, c in cellFrames do

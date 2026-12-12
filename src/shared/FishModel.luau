@@ -47,6 +47,9 @@ local function P(model, size: Vector3, cf: CFrame, color: Color3, opts)
 	if opts.Glass then
 		p:SetAttribute("Glass", true)
 	end
+	if opts.Mat then
+		p:SetAttribute("Mat", opts.Mat) -- 금속 갑옷 등 (Lego.Apply 가 재질 적용)
+	end
 	p.Parent = model
 	return p
 end
@@ -484,36 +487,202 @@ local function biomeAccent(m, f, s, info)
 end
 
 -------------------------------------------------------------------------------
--- 등급 장식 (좋을수록 신화 속 괴물처럼)
+-- 등급 장식: 좋을수록 신화 / 전설 속 괴물처럼 (뽑으면 소리 지를 만큼)
+--   일반~   : 옆구리 비늘 무늬
+--   고급~   : 빛나는 줄무늬, 흩날리는 꼬리 리본, 긴 수염
+--   에픽~   : 뿔, 등을 따라 불꽃 갈기, 빛 오라
+--   신화~   : 크리스탈 가시, 금속 갑옷, 몸을 감싸는 룬 고리
+--   고대~   : 깃털 날개 (3겹), 머리 위 후광, 반짝이
+--   천상~   : 불꽃에 휩싸임, 황금 왕관, 둥둥 떠 있는 빛 구슬
+--   무한    : 모든 장식이 무지개, 룬 고리 2개, 무지개 오라
 -------------------------------------------------------------------------------
-local function rarityOrnaments(m, f, s, info, c)
+local function rarityOrnaments(m, f, s, info, c, body)
 	local r = f.Rarity
-	local rarityColor = Rarities.List[r].Color
+	local rc = Rarities.List[r].Color
+	local rainbow = r >= 12
+	local function colorAt(i)
+		return if rainbow then RAINBOW[(i - 1) % #RAINBOW + 1] else rc
+	end
+	local boxCf, size = m:GetBoundingBox()
+	local ctr = boxCf.Position
+	local L, H, W = size.Z, size.Y, size.X
 	local head = info.Head
-	if r >= 6 then -- 신화: 뿔
+	local sideX = math.max(math.abs(info.Side.Position.X), W * 0.35)
+	local sideY = info.Side.Position.Y
+	local front = ctr.Z - L / 2
+	local back = ctr.Z + L / 2
+
+	-- 고급~: 옆구리 비늘 (마름모 타일)
+	if r >= 1 then
+		local cols = math.clamp(math.floor(info.Len / (0.55 * s)), 2, 6)
 		for _, side in { -1, 1 } do
-			P(m, Vector3.new(0.18, 0.18, 0.9 + r * 0.06) * s, head * CFrame.new(side * 0.3 * s, 0.25 * s, 0.2 * s) * CFrame.Angles(math.rad(40), math.rad(side * 20), 0), lighter(c, 0.7))
+			for row = -1, 1 do
+				for col = 0, cols - 1 do
+					local z = -info.Len * 0.3 + (col + (if row == 0 then 0.5 else 0)) * (info.Len * 0.6 / cols)
+					local pos = Vector3.new(side * (sideX + 0.03 * s), sideY + row * 0.3 * s, z)
+					P(m, Vector3.new(0.05, 0.26, 0.26) * s, CFrame.new(pos) * CFrame.Angles(math.rad(45), 0, 0), if (row + col) % 2 == 0 then lighter(c, 0.3) else darker(c, 0.12))
+				end
+			end
 		end
 	end
-	if r >= 8 then -- 고대: 등 가시
-		for _, cf in info.Back do
-			wedgeFin(m, Vector3.new(0.15, 0.6, 0.6) * s, cf * CFrame.new(0, 0.3 * s, 0), darker(c, 0.35), r >= 9)
-		end
-	end
-	if r >= 10 then -- 천상: 빛나는 날개 지느러미
+
+	-- 고급~: 빛나는 줄무늬, 꼬리 리본, 수염
+	if r >= 2 then
 		for _, side in { -1, 1 } do
-			P(m, Vector3.new(2 + r * 0.1, 0.1, 1.2) * s, info.Side * CFrame.new(side * 0.8 * s - info.Side.X + side * info.Side.X, 0.5 * s, 0) * CFrame.Angles(0, 0, math.rad(side * 30)), rarityColor, { Glow = true, Transparency = 0.2 })
+			for k, dy in { 0.42, -0.42 } do
+				P(m, Vector3.new(0.06, 0.07, info.Len * 0.6), CFrame.new(side * (sideX + 0.06 * s), sideY + dy * s, 0), colorAt(k + (if side > 0 then 2 else 0)), { Glow = true })
+			end
+		end
+		-- 흩날리는 꼬리 리본 3가닥
+		for k = -1, 1 do
+			local cf = CFrame.new(0, ctr.Y + k * 0.35 * s, back - 0.2 * s)
+			local len = (1.2 + r * 0.08) * s
+			for seg = 1, 3 do
+				local w = (0.5 - seg * 0.12) * s
+				cf = cf * CFrame.Angles(math.rad(k * 14 + (if seg % 2 == 0 then 10 else -10)), math.rad(k * 8), 0)
+				P(m, Vector3.new(0.05, w, len), cf * CFrame.new(0, 0, len / 2), if seg % 2 == 1 then colorAt(k + 2) else lighter(c, 0.4), { Glow = seg % 2 == 1, Transparency = 0.15 + seg * 0.1 })
+				cf = cf * CFrame.new(0, 0, len)
+			end
+		end
+		-- 긴 수염 2가닥
+		for _, side in { -1, 1 } do
+			local cf = CFrame.new(side * W * 0.3, ctr.Y - H * 0.15, front + 0.3 * s) * CFrame.Angles(0, math.rad(side * 35), 0)
+			for seg = 1, 3 do
+				local len = 0.7 * s
+				cf = cf * CFrame.Angles(math.rad(-12), math.rad(side * 15), 0)
+				P(m, Vector3.new(0.07, 0.07, len) * Vector3.new(s, s, 1), cf * CFrame.new(0, 0, -len / 2), lighter(rc, 0.3), { Glow = seg == 3 })
+				cf = cf * CFrame.new(0, 0, -len)
+			end
 		end
 	end
-	if r >= 11 then -- 신성: 머리 위 왕관 고리
-		for i = 0, 7 do
-			local a = i / 8 * math.pi * 2
-			P(m, Vector3.new(0.3, 0.3, 0.3) * s, head * CFrame.new(math.cos(a) * 0.8 * s, 1.2 * s, math.sin(a) * 0.8 * s), if r >= 12 then RAINBOW[i % #RAINBOW + 1] else GOLD, { Glow = true })
+
+	-- 에픽~: 뿔, 불꽃 갈기, 오라
+	if r >= 4 then
+		for _, side in { -1, 1 } do
+			local cf = head * CFrame.new(side * 0.32 * s, 0.15 * s, 0.1 * s) * CFrame.Angles(math.rad(35), math.rad(side * 22), 0)
+			for seg = 1, 3 do
+				local len = (0.5 + r * 0.03) * s
+				local t = 0.26 - seg * 0.06
+				P(m, Vector3.new(t, t, len) * Vector3.new(s, s, 1), cf * CFrame.new(0, 0, len / 2), if seg == 3 then lighter(rc, 0.5) else lighter(c, 0.75), { Glow = seg == 3 })
+				cf = cf * CFrame.new(0, 0, len) * CFrame.Angles(math.rad(-25), 0, 0)
+			end
+		end
+		-- 등을 따라 불꽃 갈기
+		local n = math.clamp(math.floor(info.Len / (0.45 * s)), 4, 10)
+		for i = 0, n - 1 do
+			local z = -info.Len * 0.4 + i * (info.Len * 0.8 / (n - 1))
+			local h = (0.5 + 0.5 * math.sin(i / (n - 1) * math.pi)) * (0.8 + r * 0.06) * s
+			wedgeFin(m, Vector3.new(0.12 * s, h, 0.5 * s), CFrame.new(0, ctr.Y + H / 2 - 0.1 * s + h / 2, z), colorAt(i), true)
+		end
+		local aura = Instance.new("ParticleEmitter")
+		aura.Name = "Aura"
+		aura.LightEmission = 1
+		aura.Color = if rainbow then ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.33, RAINBOW[3]), ColorSequenceKeypoint.new(0.66, RAINBOW[5]), ColorSequenceKeypoint.new(1, RAINBOW[6]) }) else ColorSequence.new(rc)
+		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4 * s), NumberSequenceKeypoint.new(1, 0) })
+		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		aura.Lifetime = NumberRange.new(0.8, 1.6)
+		aura.Speed = NumberRange.new(0.5, 2)
+		aura.SpreadAngle = Vector2.new(180, 180)
+		aura.Rate = 4 + (r - 4) * 3
+		aura.Parent = body
+	end
+
+	-- 신화~: 크리스탈 가시, 금속 갑옷, 룬 고리
+	if r >= 6 then
+		for i, cf in info.Back do
+			local h = (1 + r * 0.08) * s
+			P(m, Vector3.new(0.35 * s, h, 0.35 * s), cf * CFrame.new(0, h * 0.45, 0) * CFrame.Angles(0, math.rad(45), math.rad((i % 2 - 0.5) * 20)), colorAt(i), { Glass = true, Transparency = 0.15 })
+			P(m, Vector3.new(0.12 * s, h * 0.8, 0.12 * s), cf * CFrame.new(0, h * 0.45, 0) * CFrame.Angles(0, 0, math.rad((i % 2 - 0.5) * 20)), lighter(colorAt(i), 0.5), { Glow = true })
+		end
+		-- 머리 갑옷 (금속)
+		P(m, Vector3.new(W * 0.8, 0.18 * s, 0.9 * s), head * CFrame.new(0, -0.05 * s, 0), if f.Biome == 8 or r >= 10 then GOLD else Color3.fromRGB(190, 195, 210), { Mat = "Foil" })
+		for _, side in { -1, 1 } do
+			P(m, Vector3.new(0.1 * s, H * 0.5, 0.7 * s), CFrame.new(side * (sideX + 0.1 * s), sideY, -info.Len * 0.35), if f.Biome == 8 or r >= 10 then GOLD else Color3.fromRGB(190, 195, 210), { Mat = "Foil" })
+		end
+		-- 몸을 감싸는 룬 고리 (가로 고리, 무한은 세로 고리도)
+		local radius = math.max(W, H) * 0.62 + 0.5 * s
+		local rings = if rainbow then 2 else 1
+		for ring = 1, rings do
+			local tiles = 16
+			for i = 0, tiles - 1 do
+				local a = i / tiles * math.pi * 2
+				local pos, look
+				if ring == 1 then
+					pos = ctr + Vector3.new(math.cos(a) * radius, math.sin(a) * radius, 0)
+				else
+					pos = ctr + Vector3.new(math.cos(a) * radius * 1.15, 0, math.sin(a) * radius * 1.15)
+				end
+				look = CFrame.lookAt(pos, ctr)
+				P(m, Vector3.new(0.5 * s, 0.12 * s, 0.06 * s), look * CFrame.Angles(0, 0, math.rad(90)), colorAt(i), { Glow = i % 2 == 0, Transparency = if i % 2 == 0 then 0.1 else 0.4 })
+			end
 		end
 	end
-	if r >= 12 then -- 무한: 무지개 띠
-		for i, col in RAINBOW do
-			P(m, Vector3.new(0.06, 0.12, info.Len * 0.5), info.Side * CFrame.new(0.08 * s, (i - 3.5) * 0.12 * s, 0), col, { Glow = true })
+
+	-- 고대~: 깃털 날개 3겹, 후광, 반짝이
+	if r >= 8 then
+		local wingScale = 1 + (r - 8) * 0.18
+		for _, side in { -1, 1 } do
+			local root = CFrame.new(side * sideX, ctr.Y + H * 0.2, -info.Len * 0.1)
+			for layer = 0, 2 do
+				for k = 0, 4 do
+					local len = (1.4 + k * 0.35 - layer * 0.3) * s * wingScale
+					local angle = math.rad(15 + k * 14 + layer * 6)
+					local cf = root * CFrame.Angles(0, 0, side * angle) * CFrame.Angles(math.rad(-8 + k * 6), 0, 0)
+					local color = if layer == 0 then WHITE else colorAt(k + layer)
+					P(m, Vector3.new(len, 0.06 * s, (0.45 - layer * 0.08) * s), cf * CFrame.new(side * len / 2, layer * 0.08 * s, layer * 0.15 * s), color, { Glow = layer == 1, Glass = layer == 2, Transparency = layer * 0.15 })
+				end
+			end
+		end
+		-- 머리 위 후광
+		for i = 0, 11 do
+			local a = i / 12 * math.pi * 2
+			P(m, Vector3.new(0.22, 0.1, 0.4) * s, head * CFrame.new(math.cos(a) * 0.75 * s, 1.1 * s, math.sin(a) * 0.75 * s) * CFrame.Angles(0, -a, 0), if rainbow then colorAt(i) else Color3.fromRGB(255, 245, 180), { Glow = true })
+		end
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = rc
+		sparkles.Parent = body
+	end
+
+	-- 천상~: 불꽃, 황금 왕관, 빛 구슬
+	if r >= 10 then
+		local fire = Instance.new("Fire")
+		fire.Color = rc
+		fire.SecondaryColor = lighter(rc, 0.6)
+		fire.Size = 2 + s * 1.5
+		fire.Heat = 6
+		fire.Parent = body
+		for i = 0, 4 do
+			local a = (i - 2) * 0.35
+			wedgeFin(m, Vector3.new(0.15 * s, (0.6 + (if i == 2 then 0.4 else 0)) * s, 0.35 * s), head * CFrame.new(math.sin(a) * 0.5 * s, 0.45 * s, -math.cos(a) * 0.2 * s) * CFrame.Angles(0, a, 0), GOLD, false)
+		end
+		for i = 0, 5 do
+			local a = i / 6 * math.pi * 2
+			ball(m, 0.4 * s, CFrame.new(ctr + Vector3.new(math.cos(a) * (W * 0.9 + s), H * 0.6, math.sin(a) * (L * 0.45 + 0.5 * s))), colorAt(i), { Glow = true })
+		end
+	end
+
+	-- 바이옴 특별 효과 (좋은 등급)
+	if r >= 7 then
+		if f.Biome == 7 and r < 10 then
+			local fire = Instance.new("Fire")
+			fire.Color = Color3.fromRGB(255, 120, 30)
+			fire.SecondaryColor = Color3.fromRGB(255, 220, 80)
+			fire.Size = 1.5 + s
+			fire.Heat = 4
+			fire.Parent = body
+		elseif f.Biome == 4 then
+			-- 얼음 왕관
+			for i = 0, 5 do
+				local a = i / 6 * math.pi * 2
+				P(m, Vector3.new(0.25, 0.9, 0.25) * s, head * CFrame.new(math.cos(a) * 0.45 * s, 0.4 * s, math.sin(a) * 0.45 * s) * CFrame.Angles(math.cos(a) * 0.3, 0, math.sin(a) * 0.3), Color3.fromRGB(200, 245, 255), { Glass = true, Transparency = 0.1 })
+			end
+		elseif f.Biome == 6 then
+			local smoke = Instance.new("Smoke")
+			smoke.Color = Color3.fromRGB(40, 20, 70)
+			smoke.Opacity = 0.15
+			smoke.RiseVelocity = 1
+			smoke.Size = 1 + s
+			smoke.Parent = body
 		end
 	end
 end
@@ -538,15 +707,15 @@ function FishModel.Build(fish, showLabel: boolean?)
 		local builder = B[fish.Kind] or B.fish
 		local body, info = builder(model, fish.Color, scale, fish)
 		biomeAccent(model, fish, scale, info)
-		rarityOrnaments(model, fish, scale, info, fish.Color)
-		if fish.Rarity >= 7 and not body:FindFirstChildOfClass("PointLight") then
+		rarityOrnaments(model, fish, scale, info, fish.Color, body)
+		if fish.Rarity >= 5 and not body:FindFirstChildOfClass("PointLight") then
 			local light = Instance.new("PointLight")
 			light.Color = rarity.Color
 			light.Range = 10 + scale * 2
 			light.Brightness = 2
 			light.Parent = body
 		end
-		if fish.Rarity >= 5 then
+		if fish.Rarity >= 3 then
 			local sparkle = Instance.new("ParticleEmitter")
 			sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 			sparkle.Color = ColorSequence.new(rarity.Color)

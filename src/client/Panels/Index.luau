@@ -15,8 +15,9 @@ return function(ctx)
 	local panel = { Frame = frame }
 
 	-- 왼쪽 바이옴 버튼 자리 + 오른쪽 목록 자리
-	local side = Kit.new("Frame", { Position = UDim2.fromOffset(14, 62), Size = UDim2.new(0, 150, 1, -76), BackgroundTransparency = 1, Parent = frame })
-	Kit.list(side, 12)
+	-- 바이옴이 16개라 왼쪽 버튼도 위아래로 스크롤
+	local side = Kit.new("ScrollingFrame", { Position = UDim2.fromOffset(14, 62), Size = UDim2.new(0, 158, 1, -76), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 6, Parent = frame })
+	Kit.list(side, 6)
 	Kit.new("UIPadding", { PaddingTop = UDim.new(0, 8), Parent = side })
 	content.Position = UDim2.fromOffset(176, 58)
 	content.Size = UDim2.new(1, -188, 1, -70)
@@ -44,7 +45,7 @@ return function(ctx)
 			-- 왼쪽 버튼 (바이옴 색)
 			local b = Kit.button(side, biome.Icon .. " " .. biome.Name, biome.UiColor, function()
 				scrollTo(i)
-			end, { Size = UDim2.fromOffset(150, 44), LayoutOrder = i })
+			end, { Size = UDim2.fromOffset(146, 36), LayoutOrder = i })
 			sideButtons[i] = b
 
 			-- 오른쪽 섹션

@@ -45,11 +45,12 @@ end
 
 -- 힘 -> 미끼가 내려갈 수 있는 최대 깊이 (스터드 = m)
 function Gym.MaxDepth(strength: number): number
-	return math.min(15 + 2 * math.sqrt(math.max(0, strength)), 495)
+	return math.min(15 + 2 * math.sqrt(math.max(0, strength)), Gym.DepthCap)
 end
 
--- 최대 깊이(495m)에 필요한 힘. 이보다 세도 깊이는 같다
-Gym.MaxStrength = ((495 - 15) / 2) ^ 2
+-- 최대 깊이(795m, 바이옴 16개 끝)에 필요한 힘. 이보다 세도 깊이는 같다
+Gym.DepthCap = 795
+Gym.MaxStrength = ((Gym.DepthCap - 15) / 2) ^ 2
 
 -- 실제로 쓰는 힘 = 내 힘 x 힘 조절(0~1)
 function Gym.UsedStrength(data): number

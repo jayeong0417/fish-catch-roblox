@@ -81,6 +81,17 @@ end
 -- 왼쪽 아래 정보: 레벨, 💪 힘, 💵 돈
 -------------------------------------------------------------------------------
 local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- 화면 위 정보 카드: 반투명 짙은 바다색 유리 + 빛나는 테두리
+local function glassCard(obj, radius)
+	obj.BackgroundColor3 = T.Panel
+	obj.BackgroundTransparency = 0.22
+	Kit.new("UICorner", { CornerRadius = UDim.new(0, radius or 16), Parent = obj })
+	Kit.new("UIStroke", { Color = T.Glow, Thickness = 2, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = obj })
+	Kit.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 160, 200)), Parent = obj })
+	return obj
+end
+
 local statsFrame = Kit.new("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
 	-- 모바일은 왼쪽 아래 조이스틱을 가리지 않게 조금 위로
@@ -90,17 +101,18 @@ local statsFrame = Kit.new("Frame", {
 	Parent = gui,
 })
 Kit.autoScale(statsFrame)
+glassCard(statsFrame)
 Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = statsFrame })
 Kit.list(statsFrame, 6)
 
 local levelRow = Kit.new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = statsFrame })
 local levelLabel = Kit.label(levelRow, "", { Size = UDim2.new(0, 70, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.Yellow, TextStrokeTransparency = 0 })
-local xpBg = Kit.new("Frame", { Position = UDim2.new(0, 74, 0.5, -8), Size = UDim2.new(1, -74, 0, 16), BackgroundColor3 = Color3.fromRGB(30, 30, 40), BackgroundTransparency = 0.2, Parent = levelRow })
-Kit.corner(xpBg, 4)
-Kit.stroke(xpBg, nil, 2)
-local xpFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = T.Purple, Parent = xpBg })
-Kit.corner(xpFill, 4)
-Kit.gradient(xpFill)
+local xpBg = Kit.new("Frame", { Position = UDim2.new(0, 74, 0.5, -8), Size = UDim2.new(1, -74, 0, 16), BackgroundColor3 = Color3.fromRGB(8, 14, 28), BackgroundTransparency = 0.1, Parent = levelRow })
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = xpBg })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 1.5, Transparency = 0.5, Parent = xpBg })
+local xpFill = Kit.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = xpBg })
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = xpFill })
+Kit.new("UIGradient", { Color = ColorSequence.new(T.Accent, T.Glow), Parent = xpFill })
 local xpText = Kit.label(xpBg, "", { Size = UDim2.fromScale(1, 1), ZIndex = 3, TextStrokeTransparency = 0.4 })
 xpText:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 13
 
@@ -119,16 +131,19 @@ incomeLabel:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 16
 local function iconButton(parent, icon, caption, order, onClick)
 	local b = Kit.new("TextButton", {
 		Size = UDim2.fromOffset(78, 78),
-		BackgroundColor3 = Color3.fromRGB(45, 46, 52),
+		BackgroundColor3 = T.Panel,
 		BackgroundTransparency = 0.2,
-		AutoButtonColor = true,
+		AutoButtonColor = false,
 		Text = "",
 		LayoutOrder = order,
 		Parent = parent,
 	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(0, 14), Parent = b })
-	Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
-	Kit.studs(b, 14) -- 레고 블록처럼 위에 스터드 2개
+	-- 동그란 물방울 버튼: 짙은 바다색 유리 + 빛나는 테두리 + 광택
+	Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = b })
+	Kit.new("UIStroke", { Color = T.Glow, Thickness = 2.5, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+	Kit.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(200, 230, 255), Color3.fromRGB(110, 120, 170)), Parent = b })
+	Kit.gloss(b, UDim.new(0.5, 0))
+	local bump = Kit.new("UIScale", { Parent = b })
 	local iconLabel = Kit.new("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 4),
@@ -142,10 +157,12 @@ local function iconButton(parent, icon, caption, order, onClick)
 	local cap = Kit.label(b, caption, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 18), TextStrokeTransparency = 0.3 })
 	cap:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 15
 	b.MouseEnter:Connect(function()
-		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0.05 }):Play()
+		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0.02 }):Play()
+		TweenService:Create(bump, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1.1 }):Play()
 	end)
 	b.MouseLeave:Connect(function()
 		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0.2 }):Play()
+		TweenService:Create(bump, TweenInfo.new(0.12), { Scale = 1 }):Play()
 	end)
 	b.Activated:Connect(onClick)
 	return b
@@ -179,24 +196,21 @@ local strengthBox = Kit.new("Frame", {
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -16, 1, if isTouchOnly then -200 else -16),
 	Size = UDim2.fromOffset(280, 150),
-	BackgroundColor3 = Color3.fromRGB(45, 46, 52),
-	BackgroundTransparency = 0.2,
 	Parent = gui,
 })
-Kit.corner(strengthBox, 12)
-Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Parent = strengthBox })
+glassCard(strengthBox)
 Kit.autoScale(strengthBox)
 local strengthValue = Kit.label(strengthBox, "💪 0", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 28), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0 })
 -- 막대 (누르거나 끌어서 조절)
-local track = Kit.new("TextButton", { Position = UDim2.fromOffset(14, 46), Size = UDim2.new(1, -28, 0, 22), BackgroundColor3 = Color3.fromRGB(25, 28, 34), AutoButtonColor = false, Text = "", Parent = strengthBox })
-Kit.corner(track, 8)
-Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, Parent = track })
-local trackFill = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.Orange, Parent = track })
-Kit.corner(trackFill, 8)
-Kit.gradient(trackFill)
+local track = Kit.new("TextButton", { Position = UDim2.fromOffset(14, 46), Size = UDim2.new(1, -28, 0, 20), BackgroundColor3 = Color3.fromRGB(8, 14, 28), AutoButtonColor = false, Text = "", Parent = strengthBox })
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = track })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 1.5, Transparency = 0.5, Parent = track })
+local trackFill = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = track })
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = trackFill })
+Kit.new("UIGradient", { Color = ColorSequence.new(T.Orange, T.Red), Parent = trackFill })
 local knob = Kit.new("TextButton", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Color3.new(1, 1, 1), AutoButtonColor = false, Text = "", ZIndex = 3, Parent = track })
 Kit.corner(knob, 100)
-Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Parent = knob })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 3, Parent = knob })
 local distanceLabel = Kit.label(strengthBox, "📏 0m", { Position = UDim2.fromOffset(12, 76), Size = UDim2.new(1, -24, 0, 26), TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0 })
 local biomeChip = Kit.new("Frame", { Position = UDim2.fromOffset(12, 108), Size = UDim2.new(1, -24, 0, 32), BackgroundColor3 = T.Blue, Parent = strengthBox })
 Kit.corner(biomeChip, 8)
@@ -313,11 +327,11 @@ end, { Position = UDim2.new(1, -104, 0, 4), Size = UDim2.fromOffset(96, 38) })
 -- 하얀 바 위에 파워 숫자가 따라다닌다. 끝 = 내 최대 거리, 처음 = 최대 거리보다 19m 짧게 (Fishing.DepthFor)
 local gaugeFrame = Kit.new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, Parent = bottom })
 local gaugeInfo = Kit.label(gaugeFrame, "", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 24), TextStrokeTransparency = 0 })
-local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = Color3.fromRGB(35, 40, 48), BackgroundTransparency = 0.1, Parent = gaugeFrame })
-Kit.corner(gaugeBg, 10)
-Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 4, Parent = gaugeBg })
+local gaugeBg = Kit.new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = T.Panel, BackgroundTransparency = 0.1, Parent = gaugeFrame })
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = gaugeBg })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 3, Transparency = 0.15, Parent = gaugeBg })
 local gaugeFill = Kit.new("Frame", { Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10), BackgroundColor3 = Color3.new(1, 1, 1), Parent = gaugeBg })
-Kit.corner(gaugeFill, 7)
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = gaugeFill })
 Kit.new("UIGradient", {
 	Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, T.Green),
@@ -328,14 +342,14 @@ Kit.new("UIGradient", {
 })
 -- 윗부분 하이라이트 (반짝이는 플라스틱 느낌)
 local shine = Kit.new("Frame", { Size = UDim2.new(1, 0, 0.4, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.7, BorderSizePixel = 0, Parent = gaugeFill })
-Kit.corner(shine, 7)
+Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = shine })
 local powerBar = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 12, 1, 18), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = gaugeBg })
 Kit.corner(powerBar, 4)
-Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerBar })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 3, Parent = powerBar })
 -- 하얀 바를 따라다니는 파워 숫자 (말풍선)
 local powerTag = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 0, 0, 62), Size = UDim2.fromOffset(112, 36), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6, Parent = gaugeFrame })
-Kit.corner(powerTag, 8)
-Kit.new("UIStroke", { Color = Color3.fromRGB(10, 12, 16), Thickness = 3, Parent = powerTag })
+Kit.new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = powerTag })
+Kit.new("UIStroke", { Color = T.Glow, Thickness = 2.5, Parent = powerTag })
 local powerTagText = Kit.label(powerTag, "", { Size = UDim2.fromScale(1, 1), ZIndex = 7, TextColor3 = Color3.fromRGB(30, 30, 36), TextStrokeTransparency = 1 })
 powerTagText:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 24
 local powerTagArrow = Kit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(12, 12), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 5, Parent = powerTag })

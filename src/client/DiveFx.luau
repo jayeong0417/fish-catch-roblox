@@ -127,7 +127,7 @@ function DiveFx:Update(depth, dt, color)
 		return
 	end
 	local pos = root.Position
-	local power = math.clamp(depth / 500, 0, 1)
+	local power = math.clamp(depth / 800, 0, 1)
 	local deep = depth >= 410
 	local c = if deep then rainbow(t) else color
 

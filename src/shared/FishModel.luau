@@ -52,6 +52,12 @@ local function P(model, size: Vector3, cf: CFrame, color: Color3, opts)
 	if opts.Mat then
 		p:SetAttribute("Mat", opts.Mat) -- 금속 갑옷 등 (Lego.Apply 가 재질 적용)
 	end
+	if opts.Block then
+		p:SetAttribute("KeepBlock", true) -- 둥글게 바꾸지 않음 (수정 결정처럼 각진 것)
+	end
+	if opts.Role then
+		p:SetAttribute("Role", opts.Role) -- Body / Belly / Fin / Pattern / Eye (바이옴 테마가 재질을 바꿀 때 씀)
+	end
 	p.Parent = model
 	return p
 end
@@ -65,8 +71,8 @@ end
 local function eyes(model, s, cf: CFrame, spread: number, size: number?, glow: boolean?)
 	size = size or 1
 	for _, side in { -1, 1 } do
-		P(model, Vector3.new(0.2, 0.38, 0.38) * s * size, cf * CFrame.new(side * spread * s, 0, 0), WHITE)
-		P(model, Vector3.new(0.22, 0.2, 0.2) * s * size, cf * CFrame.new(side * spread * s, 0, -0.05 * s), if glow then Color3.fromRGB(255, 60, 60) else BLACK, { Glow = glow })
+		P(model, Vector3.new(0.2, 0.38, 0.38) * s * size, cf * CFrame.new(side * spread * s, 0, 0), WHITE, { Role = "Eye" })
+		P(model, Vector3.new(0.22, 0.2, 0.2) * s * size, cf * CFrame.new(side * spread * s, 0, -0.05 * s), if glow then Color3.fromRGB(255, 60, 60) else BLACK, { Glow = glow, Role = "Eye" })
 	end
 end
 
@@ -153,137 +159,328 @@ end
 -------------------------------------------------------------------------------
 local B = {}
 
--- 보통 물고기: 이름마다 몸 비율, 무늬, 꼬리, 등지느러미가 다르다.
--- 몸은 앞뒤로 5조각 (가운데가 가장 두껍고 끝으로 갈수록 가늘어짐) → 블록이지만 유선형
-local SHAPES = {
-	{ L = { 2.4, 2.9 }, H = { 1.2, 1.5 }, W = { 0.8, 0.95 } }, -- 보통
-	{ L = { 1.9, 2.3 }, H = { 1.7, 2.1 }, W = { 0.6, 0.75 } }, -- 납작하고 높은 원반 (나비고기, 쥐치)
-	{ L = { 2.9, 3.4 }, H = { 0.95, 1.15 }, W = { 0.85, 1.0 } }, -- 길쭉한 어뢰 (참치, 고등어)
-	{ L = { 2.2, 2.6 }, H = { 1.3, 1.6 }, W = { 0.95, 1.15 } }, -- 통통
+-- 바이옴 테마 (바이옴 Id → 그 바이옴다운 모습). 물고기 몸 자체를 그 재질/색으로 만든다.
+--   Patterns: 자주 나오는 무늬, Accent: 무늬 색 고르는 방법, Fins: 지느러미 느낌
+local THEMES = {
+	Reef = { Patterns = { "bands", "stripe", "spots", "bands", "none" }, Accent = "white" },
+	Kelp = { Patterns = { "mottled", "stripe", "back", "mottled" }, Accent = "dark" },
+	Anemone = { Patterns = { "spots", "bands", "tiger", "spots" }, Accent = "pastel", Frilly = true },
+	Wreck = { Patterns = { "back", "mottled", "none" }, Accent = "dark", Dull = 0.25 },
+	Pearl = { Patterns = { "none", "back", "spots" }, Accent = "pearl", Pearl = true },
+	Ice = { Patterns = { "none", "stripe", "spots" }, Accent = "white", Glass = 0.35 },
+	Glow = { Patterns = { "dots", "dots", "stripe" }, Accent = "neon", Neon = 0.3 },
+	Crystal = { Patterns = { "none", "dots" }, Accent = "white", Glass = 0.15, Shards = true },
+	Abyss = { Patterns = { "dots", "none" }, Accent = "neon", Dark = 0.55, GlowEyes = true },
+	Vent = { Patterns = { "mottled", "spots" }, Accent = "sulfur", Dark = 0.35 },
+	Lava = { Patterns = { "cracks" }, Accent = "lava", Basalt = true },
+	Bone = { Patterns = { "none" }, Accent = "white", Ghost = true },
+	Ruins = { Patterns = { "bands", "back" }, Accent = "gold", Marble = true },
+	Storm = { Patterns = { "lightning" }, Accent = "neon", Dark = 0.35, Electric = true },
+	Void = { Patterns = { "none", "dots" }, Accent = "neon", Shell = Color3.fromRGB(190, 70, 255), Black = true },
+	Cosmic = { Patterns = { "stars" }, Accent = "neon", Shell = Color3.fromRGB(255, 120, 230), Space = true },
 }
-local PATTERNS = { "none", "bands", "spots", "stripe", "back", "bands", "spots" }
-local TAILS = { "fork", "fan", "lunate", "round" }
-local DORSALS = { "wedge", "sail", "spiny", "ridge" }
+FishModel.THEMES = THEMES
+
+local function themeOf(f)
+	return THEMES[f.BiomeId or ""] or THEMES.Reef
+end
+
+-- 보통 물고기의 몸매 10가지 (이름마다 하나)
+local SILHOUETTES = {
+	{ Name = "oval", L = { 2.5, 2.9 }, H = { 1.2, 1.45 }, W = { 0.75, 0.9 } },
+	{ Name = "disc", L = { 1.9, 2.2 }, H = { 1.8, 2.2 }, W = { 0.5, 0.6 } },
+	{ Name = "torpedo", L = { 3.1, 3.5 }, H = { 0.95, 1.1 }, W = { 0.85, 1.0 } },
+	{ Name = "chubby", L = { 2.1, 2.4 }, H = { 1.5, 1.7 }, W = { 1.1, 1.25 } },
+	{ Name = "snout", L = { 2.8, 3.1 }, H = { 0.8, 0.95 }, W = { 0.65, 0.75 } },
+	{ Name = "hump", L = { 2.7, 3.0 }, H = { 1.45, 1.65 }, W = { 0.85, 0.95 } },
+	{ Name = "veil", L = { 1.9, 2.2 }, H = { 1.0, 1.15 }, W = { 0.65, 0.75 } },
+	{ Name = "lion", L = { 2.2, 2.5 }, H = { 1.25, 1.4 }, W = { 0.75, 0.85 } },
+	{ Name = "mola", L = { 1.5, 1.7 }, H = { 2.2, 2.5 }, W = { 0.45, 0.55 } },
+	{ Name = "flat", L = { 2.3, 2.6 }, H = { 0.38, 0.45 }, W = { 1.7, 1.9 } },
+}
+local TAILS = { "fork", "fan", "lunate", "round", "point" }
+local DORSALS = { "leaf", "sail", "spiny", "double" }
+
+-- 지느러미 한 장 (얇은 타원 = 나뭇잎 모양). root 에서 뻗고, 뿌리 쪽은 몸 안에 살짝 묻힘
+local function leaf(m, root: CFrame, len: number, wide: number, thick: number, color, opts)
+	opts = opts or {}
+	opts.Role = opts.Role or "Fin"
+	return P(m, Vector3.new(thick, wide, len), root * CFrame.new(0, 0, len * 0.42), color, opts)
+end
+
+-- 타원체 표면 위의 점 (몸통 파트 기준). dir 은 로컬 방향
+local function onSurface(cf: CFrame, size: Vector3, dir: Vector3, out: number?)
+	local d = dir.Unit
+	local local_ = Vector3.new(d.X * size.X / 2, d.Y * size.Y / 2, d.Z * size.Z / 2)
+	return cf * CFrame.new(local_ + d * (out or 0))
+end
 
 function B.fish(m, c, s, f)
 	local rng = styleRng(f)
 	local fancy = fancyOf(f)
-	local shape = SHAPES[rng:NextInteger(1, #SHAPES)]
-	local L = rng:NextNumber(shape.L[1], shape.L[2])
-	local H = rng:NextNumber(shape.H[1], shape.H[2])
-	local W = rng:NextNumber(shape.W[1], shape.W[2])
-	local pattern = PATTERNS[rng:NextInteger(1, #PATTERNS)]
+	local theme = themeOf(f)
+	local sil = SILHOUETTES[rng:NextInteger(1, #SILHOUETTES)]
+	local kindName = sil.Name
+	local L = rng:NextNumber(sil.L[1], sil.L[2]) * s
+	local H = rng:NextNumber(sil.H[1], sil.H[2]) * s
+	local W = rng:NextNumber(sil.W[1], sil.W[2]) * s
+	local pattern = theme.Patterns[rng:NextInteger(1, #theme.Patterns)]
 	local tailStyle = TAILS[rng:NextInteger(1, #TAILS)]
 	local dorsalStyle = DORSALS[rng:NextInteger(1, #DORSALS)]
-	local accent = if rng:NextNumber() < 0.35 then WHITE else shiftHue(c, rng:NextNumber(-0.12, 0.12), -0.05, -0.25)
-	local finColor = if rng:NextNumber() < 0.5 then darker(c, 0.18) else shiftHue(c, rng:NextNumber(-0.08, 0.08), 0.05, -0.1)
-	local tipColor = if fancy >= 6 then lighter(Rarities.List[f.Rarity].Color, 0.2) else shiftHue(accent, 0, 0.1, 0.1)
-	local belly = lighter(c, 0.5)
+	if kindName == "veil" then
+		tailStyle = "veil"
+	elseif kindName == "torpedo" then
+		tailStyle = "lunate"
+	elseif kindName == "mola" then
+		tailStyle = "clavus"
+	elseif kindName == "lion" then
+		dorsalStyle = "spiny"
+	end
 
-	-- 몸 5조각 (앞 → 뒤)
-	local HF = { 0.62, 0.9, 1, 0.88, 0.58 }
-	local WF = { 0.78, 0.96, 1, 0.9, 0.66 }
-	local seg = L / 5
-	local slices = {}
-	local body
-	for i = 1, 5 do
-		local z = (-L / 2 + seg * (i - 0.5)) * s
-		local h, w = H * HF[i] * s, W * WF[i] * s
-		local p = P(m, Vector3.new(w, h, seg * 1.04 * s), CFrame.new(0, (i == 1 and -0.04 or 0) * H * s, z), c)
-		P(m, Vector3.new(w * 1.02, h * 0.34, seg * 1.02 * s), CFrame.new(0, -h * 0.33, z), belly)
-		if pattern == "back" then
-			P(m, Vector3.new(w * 1.02, h * 0.3, seg * 1.02 * s), CFrame.new(0, h * 0.35, z), darker(c, 0.3))
+	-- 색
+	local accent
+	if theme.Accent == "white" then
+		accent = if rng:NextNumber() < 0.6 then WHITE else shiftHue(c, 0.5, -0.2, 0.2)
+	elseif theme.Accent == "dark" then
+		accent = darker(c, 0.45)
+	elseif theme.Accent == "pastel" then
+		accent = lighter(shiftHue(c, rng:NextNumber(-0.2, 0.2)), 0.45)
+	elseif theme.Accent == "pearl" then
+		accent = Color3.fromRGB(255, 235, 250)
+	elseif theme.Accent == "sulfur" then
+		accent = Color3.fromRGB(235, 205, 60)
+	elseif theme.Accent == "lava" then
+		accent = Color3.fromRGB(255, 110, 20)
+	elseif theme.Accent == "gold" then
+		accent = GOLD
+	else -- neon
+		accent = lighter(shiftHue(c, rng:NextNumber(-0.1, 0.1), 0.2, 0.3), 0.25)
+	end
+	local finColor = if rng:NextNumber() < 0.5 then darker(c, 0.15) else shiftHue(c, rng:NextNumber(-0.1, 0.1), 0.05, -0.05)
+	if theme.Frilly then
+		finColor = lighter(finColor, 0.35)
+	end
+	local tipColor = if fancy >= 6 then lighter(Rarities.List[f.Rarity].Color, 0.2) else accent
+	local belly = lighter(c, 0.55)
+	local finT = if theme.Neon or theme.Glass then 0.45 else (if theme.Frilly or kindName == "veil" then 0.25 else 0.1)
+
+	-- 몸통: 겹친 타원체들 (머리, 가운데, 뒤, 꼬리 자루) → 매끈한 유선형
+	local body = P(m, Vector3.new(W, H, L * 0.78), CFrame.new(), c, { Role = "Body" })
+	local headZ = -L * 0.3
+	local headSize = Vector3.new(W * 0.92, H * 0.82, L * 0.42)
+	local headCf = CFrame.new(0, -H * 0.02, headZ)
+	P(m, headSize, headCf, c, { Role = "Body" })
+	if kindName ~= "mola" then
+		P(m, Vector3.new(W * 0.72, H * 0.62, L * 0.45), CFrame.new(0, 0, L * 0.27), c, { Role = "Body" })
+		P(m, Vector3.new(W * 0.38, H * 0.3, L * 0.26), CFrame.new(0, 0, L * 0.45), c, { Role = "Body" })
+	end
+	if kindName ~= "flat" then
+		P(m, Vector3.new(W * 1.02, H * 0.58, L * 0.66), CFrame.new(0, -H * 0.22, -L * 0.05), belly, { Role = "Belly" })
+	end
+	if kindName == "hump" then
+		P(m, Vector3.new(W * 0.8, H * 0.5, L * 0.28), CFrame.new(0, H * 0.36, headZ + L * 0.02), lighter(c, 0.1), { Role = "Body" })
+	elseif kindName == "snout" then
+		P(m, Vector3.new(W * 0.26, H * 0.2, L * 0.5), CFrame.new(0, -H * 0.05, headZ - L * 0.35), c, { Role = "Body" })
+	elseif kindName == "chubby" then
+		-- 큰 입술
+		P(m, Vector3.new(W * 0.6, H * 0.2, L * 0.12), CFrame.new(0, -H * 0.12, headZ - L * 0.2), lighter(c, 0.3), { Role = "Belly" })
+	end
+
+	-- 등 표면 높이 (가운데 몸통 기준)
+	local function topY(z)
+		local k = math.clamp(z / (L * 0.39), -0.95, 0.95)
+		return H / 2 * math.sqrt(1 - k * k)
+	end
+	local function bandAt(z, color, thick)
+		local k = math.clamp(z / (L * 0.39), -0.95, 0.95)
+		local r = math.sqrt(1 - k * k)
+		P(m, Vector3.new(W * 1.04 * r, H * 1.03 * r, thick), CFrame.new(0, 0, z), color, { Role = "Pattern" })
+	end
+	local function sideSpot(y, z, d, color, opts)
+		local k = (z / (L * 0.39)) ^ 2 + (2 * y / H) ^ 2
+		if k >= 0.92 then
+			return
 		end
-		slices[i] = { Z = z, H = h, W = w, Part = p }
-		if i == 3 then
-			body = p
+		local x = W / 2 * math.sqrt(1 - k)
+		for _, side in { -1, 1 } do
+			local o = table.clone(opts or {})
+			o.Role = o.Role or "Pattern"
+			P(m, Vector3.new(0.06 * s, d, d), CFrame.new(side * (x - 0.01 * s), y, z), color, o)
 		end
 	end
-	-- 주둥이 + 입
-	local nose = slices[1]
-	P(m, Vector3.new(nose.W * 0.7, nose.H * 0.55, 0.3 * s), CFrame.new(0, -nose.H * 0.1, nose.Z - seg * 0.5 * s - 0.1 * s), c)
-	P(m, Vector3.new(nose.W * 0.5, 0.1 * s, 0.12 * s), CFrame.new(0, -nose.H * 0.22, nose.Z - seg * 0.5 * s - 0.24 * s), darker(c, 0.45))
-	-- 무늬 (몸 표면에 딱 붙음)
+
+	-- 무늬
 	if pattern == "bands" then
-		for _, i in { 2, 4 } do
-			local sl = slices[i]
-			P(m, Vector3.new(sl.W * 1.04, sl.H * 1.02, 0.22 * s), CFrame.new(0, 0, sl.Z), accent)
-			P(m, Vector3.new(sl.W * 1.03, sl.H * 1.01, 0.32 * s), CFrame.new(0, 0, sl.Z), darker(c, 0.5))
+		for _, z in { -0.22, 0.1 } do
+			bandAt(z * L, darker(c, 0.5), L * 0.11)
+			bandAt(z * L, accent, L * 0.07)
 		end
-	elseif pattern == "spots" then
-		for i = 2, 5 do
-			local sl = slices[i]
-			for _, side in { -1, 1 } do
-				for k = 1, 2 do
-					local y = rng:NextNumber(-0.15, 0.35) * sl.H
-					local z = sl.Z + rng:NextNumber(-0.3, 0.3) * seg * s
-					P(m, Vector3.new(0.04 * s, 0.17 * s, 0.17 * s), CFrame.new(side * (sl.W / 2 + 0.01 * s), y, z) * CFrame.Angles(math.rad(45 * (k - 1)), 0, 0), accent)
+	elseif pattern == "tiger" then
+		for i = 0, 4 do
+			bandAt((-0.25 + i * 0.12) * L, darker(c, 0.45), L * 0.035)
+		end
+	elseif pattern == "spots" or pattern == "mottled" then
+		local n = if pattern == "mottled" then 12 else 7
+		for _ = 1, n do
+			local d = (if pattern == "mottled" then rng:NextNumber(0.18, 0.4) else rng:NextNumber(0.12, 0.22)) * s
+			sideSpot(rng:NextNumber(-0.25, 0.35) * H, rng:NextNumber(-0.32, 0.32) * L, d, if pattern == "mottled" and rng:NextNumber() < 0.5 then lighter(c, 0.25) else accent)
+		end
+	elseif pattern == "stripe" then
+		P(m, Vector3.new(W * 1.03, H * 0.1, L * 0.74), CFrame.new(0, H * 0.06, 0), accent, { Role = "Pattern", Glow = theme.Neon ~= nil })
+	elseif pattern == "back" then
+		P(m, Vector3.new(W * 1.02, H * 0.5, L * 0.74), CFrame.new(0, H * 0.24, 0), darker(c, 0.3), { Role = "Pattern" })
+	elseif pattern == "dots" then
+		-- 빛나는 점 한 줄 (발광 기관)
+		for i = 0, 6 do
+			sideSpot(-H * 0.18, (-0.3 + i * 0.1) * L, 0.12 * s, accent, { Glow = true })
+		end
+	elseif pattern == "cracks" then
+		-- 용암 갈라짐: 옆구리에 빛나는 금
+		for _ = 1, 7 do
+			local z = rng:NextNumber(-0.3, 0.3) * L
+			local y = rng:NextNumber(-0.25, 0.3) * H
+			local k = (z / (L * 0.39)) ^ 2 + (2 * y / H) ^ 2
+			if k < 0.9 then
+				local x = W / 2 * math.sqrt(1 - k)
+				for _, side in { -1, 1 } do
+					P(m, Vector3.new(0.06 * s, 0.07 * s, rng:NextNumber(0.4, 0.8) * s), CFrame.new(side * (x - 0.01 * s), y, z) * CFrame.Angles(math.rad(rng:NextNumber(-50, 50)), 0, 0), accent, { Glow = true, Role = "Pattern" })
 				end
 			end
 		end
-	elseif pattern == "stripe" then
-		for i = 1, 5 do
-			local sl = slices[i]
-			P(m, Vector3.new(sl.W * 1.03, 0.13 * s, seg * 1.02 * s), CFrame.new(0, sl.H * 0.06, sl.Z), accent)
+	elseif pattern == "lightning" then
+		-- 번개 무늬: 지그재그로 이어진 빛 조각
+		local z, y = -0.3 * L, 0.05 * H
+		for i = 1, 6 do
+			local dz = 0.1 * L
+			local dy = (if i % 2 == 0 then 1 else -1) * 0.14 * H
+			local k = ((z + dz / 2) / (L * 0.39)) ^ 2 + (2 * (y + dy / 2) / H) ^ 2
+			local x = W / 2 * math.sqrt(math.max(0.05, 1 - k))
+			for _, side in { -1, 1 } do
+				local a = Vector3.new(side * (x - 0.01 * s), y, z)
+				local b = Vector3.new(side * (x - 0.01 * s), y + dy, z + dz)
+				P(m, Vector3.new(0.06 * s, 0.08 * s, (b - a).Magnitude + 0.06 * s), CFrame.lookAt((a + b) / 2, b), accent, { Glow = true, Role = "Pattern" })
+			end
+			z += dz
+			y += dy
+		end
+	elseif pattern == "stars" then
+		for _ = 1, 14 do
+			sideSpot(rng:NextNumber(-0.35, 0.4) * H, rng:NextNumber(-0.35, 0.35) * L, rng:NextNumber(0.06, 0.13) * s, if rng:NextNumber() < 0.7 then WHITE else accent, { Glow = true })
 		end
 	end
-	-- 꼬리 자루 + 꼬리
-	local last = slices[5]
-	local pedLen = 0.45 * s
-	local pedZ = last.Z + seg * 0.5 * s + pedLen / 2 - 0.05 * s
-	P(m, Vector3.new(last.W * 0.6, last.H * 0.55, pedLen), CFrame.new(0, 0, pedZ), c)
-	local tailRoot = CFrame.new(0, 0, pedZ + pedLen / 2 - 0.05 * s)
-	tailFin(m, finColor, tipColor, s, tailRoot, tailStyle, H * 1.25 * s, (0.9 + H * 0.25) * s * (if fancy >= 4.5 then 1.15 else 1), fancy)
 
-	-- 등지느러미 (몸 위에 딱 붙음)
-	local mid = slices[3]
-	local topY = mid.H / 2 - 0.06 * s
-	if dorsalStyle == "wedge" then
-		local h = H * 0.5 * s
-		wedgeFin(m, Vector3.new(0.14 * s, h, L * 0.45 * s), CFrame.new(0, topY + h / 2, mid.Z - 0.1 * s), finColor)
+	-- 꼬리
+	local tailRoot = CFrame.new(0, 0, L * 0.55)
+	local th = 0.06 * s
+	local tlen = (0.75 + H / s * 0.25) * s * (if fancy >= 4.5 then 1.15 else 1)
+	local function blade(angle, len, wide)
+		local cf = tailRoot * CFrame.Angles(math.rad(angle), 0, 0)
+		leaf(m, cf, len, wide, th, finColor, { Transparency = finT })
+		if fancy >= 2 then
+			leaf(m, cf * CFrame.new(0, 0, len * 0.55), len * 0.5, wide * 0.75, th * 1.2, tipColor, { Transparency = finT, Glow = fancy >= 7 or theme.Neon ~= nil })
+		end
+	end
+	if tailStyle == "fork" then
+		blade(-35, tlen, H * 0.3)
+		blade(35, tlen, H * 0.3)
+	elseif tailStyle == "lunate" then
+		blade(-50, tlen * 1.15, H * 0.2)
+		blade(50, tlen * 1.15, H * 0.2)
+	elseif tailStyle == "fan" then
+		blade(0, tlen * 0.9, H * 0.75)
+	elseif tailStyle == "round" then
+		blade(-15, tlen * 0.8, H * 0.5)
+		blade(15, tlen * 0.8, H * 0.5)
+	elseif tailStyle == "point" then
+		blade(0, tlen * 1.1, H * 0.35)
+	elseif tailStyle == "veil" then
+		-- 베타처럼 크게 늘어지는 꼬리
+		for k = -2, 2 do
+			local cf = tailRoot * CFrame.Angles(math.rad(k * 16 + 12), 0, 0)
+			leaf(m, cf, tlen * 1.9, H * 0.75, th, if k % 2 == 0 then finColor else lighter(finColor, 0.25), { Transparency = 0.2 })
+		end
+	elseif tailStyle == "clavus" then
+		-- 개복치: 꼬리 대신 둥근 주름
+		P(m, Vector3.new(0.08 * s, H * 0.85, L * 0.35), CFrame.new(0, 0, L * 0.38), finColor, { Role = "Fin", Transparency = finT })
+	end
+
+	-- 등지느러미 / 뒷지느러미
+	local dz = -L * 0.05
+	if kindName == "mola" or kindName == "disc" then
+		-- 위아래로 길게 뻗은 지느러미
+		leaf(m, CFrame.new(0, topY(L * 0.12) - 0.1 * s, L * 0.12) * CFrame.Angles(math.rad(-70), 0, 0), H * 0.7, L * 0.3, th, finColor, { Transparency = finT })
+		leaf(m, CFrame.new(0, -topY(L * 0.12) + 0.1 * s, L * 0.12) * CFrame.Angles(math.rad(70), 0, 0), H * 0.7, L * 0.3, th, finColor, { Transparency = finT })
+	elseif kindName == "flat" then
+		-- 넙치: 몸 둘레를 따라 얇은 지느러미
+		P(m, Vector3.new(W * 1.15, 0.05 * s, L * 0.9), CFrame.new(0, 0, 0), finColor, { Role = "Fin", Transparency = finT })
+	elseif dorsalStyle == "leaf" then
+		leaf(m, CFrame.new(0, topY(dz) - 0.12 * s, dz) * CFrame.Angles(math.rad(-75), 0, 0), H * 0.55, L * 0.35, th, finColor, { Transparency = finT })
 	elseif dorsalStyle == "sail" then
-		local h = H * 0.85 * s
-		wedgeFin(m, Vector3.new(0.12 * s, h, L * 0.55 * s), CFrame.new(0, topY + h / 2, mid.Z + 0.1 * s) * CFrame.Angles(0, math.rad(180), 0), finColor)
-		P(m, Vector3.new(0.13 * s, 0.12 * s, L * 0.55 * s), CFrame.new(0, topY + 0.06 * s, mid.Z + 0.1 * s), tipColor)
-	elseif dorsalStyle == "spiny" then
-		-- 가시 여러 개 + 사이 막
-		for k = 0, 4 do
-			local sl = slices[2 + math.floor(k / 2)]
-			local h = H * (0.75 - math.abs(k - 1.5) * 0.12) * s
-			local z = (-L * 0.25 + k * L * 0.13) * s
-			P(m, Vector3.new(0.08 * s, h, 0.08 * s), CFrame.new(0, sl.H / 2 - 0.06 * s + h / 2, z) * CFrame.Angles(math.rad(18), 0, 0), darker(finColor, 0.2))
+		leaf(m, CFrame.new(0, topY(dz) - 0.12 * s, dz) * CFrame.Angles(math.rad(-80), 0, 0), H * 0.95, L * 0.55, th, finColor, { Transparency = finT })
+	elseif dorsalStyle == "double" then
+		leaf(m, CFrame.new(0, topY(-L * 0.15) - 0.1 * s, -L * 0.15) * CFrame.Angles(math.rad(-70), 0, 0), H * 0.45, L * 0.22, th, finColor, { Transparency = finT })
+		leaf(m, CFrame.new(0, topY(L * 0.15) - 0.1 * s, L * 0.15) * CFrame.Angles(math.rad(-65), 0, 0), H * 0.35, L * 0.2, th, finColor, { Transparency = finT })
+	else -- spiny: 가시 + 얇은 막
+		for k = 0, 5 do
+			local z = (-0.22 + k * 0.08) * L
+			local h = H * (if kindName == "lion" then 0.95 else 0.6) * (1 - math.abs(k - 2) * 0.1)
+			P(m, Vector3.new(0.05 * s, h, 0.05 * s), CFrame.new(0, topY(z) + h * 0.4, z) * CFrame.Angles(math.rad(22), 0, 0), if k % 2 == 0 then darker(finColor, 0.3) else accent, { Role = "Fin" })
 		end
-		P(m, Vector3.new(0.06 * s, H * 0.45 * s, L * 0.6 * s), CFrame.new(0, topY + H * 0.2 * s, 0), finColor, { Transparency = 0.3 })
-	else -- ridge: 등을 따라 길고 낮게
-		for i = 2, 5 do
-			local sl = slices[i]
-			P(m, Vector3.new(0.12 * s, 0.32 * H * s, seg * 1.02 * s), CFrame.new(0, sl.H / 2 + 0.1 * H * s, sl.Z), finColor)
+		leaf(m, CFrame.new(0, topY(0) - 0.1 * s, -L * 0.22) * CFrame.Angles(math.rad(-80), 0, 0), H * 0.45, L * 0.45, th * 0.8, finColor, { Transparency = 0.45 })
+	end
+	if kindName ~= "mola" and kindName ~= "disc" and kindName ~= "flat" then
+		leaf(m, CFrame.new(0, -topY(L * 0.2) + 0.1 * s, L * 0.2) * CFrame.Angles(math.rad(75), 0, 0), H * 0.35, L * 0.2, th, finColor, { Transparency = finT })
+	end
+
+	-- 가슴지느러미 (쏠배감펭은 깃털처럼 여러 가닥)
+	for _, side in { -1, 1 } do
+		local root = CFrame.new(side * W * 0.4, -H * 0.12, -L * 0.12)
+		if kindName == "lion" then
+			for k = 0, 4 do
+				local cf = root * CFrame.Angles(0, math.rad(side * (25 + k * 8)), math.rad(side * (-20 + k * 14)))
+				leaf(m, cf, (0.9 + k * 0.12) * s, 0.14 * s, 0.04 * s, if k % 2 == 0 then finColor else accent, { Transparency = 0.15 })
+			end
+		elseif kindName ~= "flat" then
+			local cf = root * CFrame.Angles(0, math.rad(side * 40), math.rad(side * 25))
+			leaf(m, cf, (0.5 + H / s * 0.1) * s, 0.3 * s, 0.05 * s, finColor, { Transparency = finT })
 		end
 	end
-	-- 뒷지느러미 (배 아래, 뒤쪽)
-	local s4 = slices[4]
-	wedgeFin(m, Vector3.new(0.12 * s, H * 0.3 * s, seg * 1.2 * s), CFrame.new(0, -s4.H / 2 - H * 0.12 * s, s4.Z) * CFrame.Angles(0, 0, math.rad(180)), finColor)
-	-- 가슴지느러미 (옆구리에 뿌리가 붙음)
-	local s2 = slices[2]
-	for _, side in { -1, 1 } do
-		local root = CFrame.new(side * s2.W / 2, -s2.H * 0.12, s2.Z + 0.1 * s) * CFrame.Angles(0, math.rad(side * 35), math.rad(side * 20))
-		finBlade(m, root, 0.75 * s, 0.32 * s, 0.08 * s, finColor)
+
+	-- 눈 (머리 표면) / 입
+	local eyeD = math.clamp(H / s * 0.28, 0.24, 0.42) * s * (if f.BiomeId == "Abyss" or f.BiomeId == "Void" then 1.35 else 1)
+	local eyeGlow = theme.GlowEyes or fancy >= 9 or theme.Neon ~= nil or theme.Ghost
+	local pupil = if theme.Ghost then Color3.fromRGB(120, 255, 230) elseif eyeGlow then lighter(Rarities.List[f.Rarity].Color, 0.2) else BLACK
+	if kindName == "flat" then
+		for _, x in { -0.14, 0.14 } do
+			P(m, Vector3.new(eyeD, eyeD * 0.6, eyeD), CFrame.new(x * W, H * 0.45, headZ - L * 0.05), WHITE, { Role = "Eye" })
+			P(m, Vector3.new(eyeD * 0.5, eyeD * 0.5, eyeD * 0.5), CFrame.new(x * W, H * 0.6, headZ - L * 0.05), pupil, { Role = "Eye", Glow = eyeGlow })
+		end
+	else
+		local ey, ez = headSize.Y * 0.18, headZ - headSize.Z * 0.22
+		local k = (ey / (headSize.Y / 2)) ^ 2 + ((ez - headZ) / (headSize.Z / 2)) ^ 2
+		local ex = headSize.X / 2 * math.sqrt(math.max(0.05, 1 - k))
+		for _, side in { -1, 1 } do
+			P(m, Vector3.new(0.08 * s, eyeD, eyeD), CFrame.new(side * (ex - 0.02 * s), ey - H * 0.02, ez), WHITE, { Role = "Eye" })
+			P(m, Vector3.new(0.1 * s, eyeD * 0.55, eyeD * 0.55), CFrame.new(side * (ex + 0.01 * s), ey - H * 0.02, ez - 0.02 * s), pupil, { Role = "Eye", Glow = eyeGlow })
+		end
+		P(m, Vector3.new(W * 0.32, H * 0.07, 0.12 * s), CFrame.new(0, -H * 0.14, headZ - headSize.Z * 0.47), darker(c, 0.5), { Role = "Eye" })
 	end
-	-- 눈 (머리 옆면)
-	local eyeY = nose.H * 0.15
-	local eyeScale = math.clamp(H * 0.75, 0.8, 1.3)
-	for _, side in { -1, 1 } do
-		P(m, Vector3.new(0.1 * s, 0.36 * s * eyeScale, 0.36 * s * eyeScale), CFrame.new(side * nose.W / 2, eyeY, nose.Z - 0.05 * s), WHITE)
-		P(m, Vector3.new(0.12 * s, 0.2 * s * eyeScale, 0.2 * s * eyeScale), CFrame.new(side * (nose.W / 2 + 0.01 * s), eyeY, nose.Z - 0.1 * s), if fancy >= 9 then Rarities.List[f.Rarity].Color else BLACK, { Glow = fancy >= 9 })
+	-- 심해 물고기: 턱 밑 빛나는 수염
+	if f.BiomeId == "Abyss" or f.BiomeId == "Void" then
+		local chin = CFrame.new(0, -H * 0.3, headZ - headSize.Z * 0.3)
+		P(m, Vector3.new(0.04 * s, 0.04 * s, 0.8 * s), chin * CFrame.Angles(math.rad(-60), 0, 0) * CFrame.new(0, 0, 0.4 * s), darker(c, 0.3), { Role = "Fin" })
+		ball(m, 0.18 * s, chin * CFrame.Angles(math.rad(-60), 0, 0) * CFrame.new(0, 0, 0.8 * s), accent, { Glow = true, Role = "Pattern" })
 	end
 
 	return body, {
-		Head = CFrame.new(0, nose.H / 2, nose.Z),
-		Back = { CFrame.new(0, slices[2].H / 2, slices[2].Z), CFrame.new(0, mid.H / 2, mid.Z), CFrame.new(0, slices[4].H / 2, slices[4].Z) },
-		Side = CFrame.new(mid.W / 2, 0, 0),
-		Len = (L + 0.5) * s,
-		Height = mid.H,
+		Head = CFrame.new(0, headSize.Y / 2 - H * 0.04, headZ),
+		Back = { CFrame.new(0, topY(-L * 0.18), -L * 0.18), CFrame.new(0, topY(0), 0), CFrame.new(0, topY(L * 0.18), L * 0.18) },
+		Side = CFrame.new(W / 2, 0, 0),
+		Len = L * 1.15,
+		Height = H,
+		Width = W,
 		Tail = tailRoot,
+		Fish = true,
 	}
 end
 
@@ -479,7 +676,7 @@ function B.swordfish(m, c, s, f)
 end
 
 function B.jelly(m, c, s, f)
-	local body = ball(m, 2.2 * s, CFrame.new(), c, { Transparency = 0.2, Glow = f.Biome >= 5 })
+	local body = ball(m, 2.2 * s, CFrame.new(), c, { Transparency = 0.2, Glow = f.Biome >= 7 })
 	P(m, Vector3.new(2.3, 0.35, 2.3) * s, CFrame.new(0, -0.45 * s, 0), lighter(c, 0.4), { Transparency = 0.15 })
 	ball(m, 1 * s, CFrame.new(0, 0.1 * s, 0), lighter(c, 0.5), { Transparency = 0.1 })
 	local count = 6 + math.floor(f.Rarity / 2)
@@ -645,63 +842,264 @@ local function addLight(parent, color, range, brightness)
 	return l
 end
 
-local function biomeAccent(m, f, s, info)
-	if fancyOf(f) < 3.5 or #info.Back == 0 then
-		return
-	end
-	local biome = f.Biome
-	for i, cf in info.Back do
-		if i % 2 == 1 then
-			if biome == 2 then -- 해초 숲: 해초 가닥
-				P(m, Vector3.new(0.15, 0.9, 0.15) * s, cf * CFrame.new(0, 0.45 * s, 0), Color3.fromRGB(60, 170, 70))
-			elseif biome == 3 then -- 난파선: 따개비, 동전
-				ball(m, 0.35 * s, cf * CFrame.new(0.2 * s, 0.1 * s, 0), Color3.fromRGB(180, 170, 150))
-			elseif biome == 4 then -- 얼음: 얼음 결정
-				P(m, Vector3.new(0.35, 1.1, 0.35) * s, cf * CFrame.new(0, 0.5 * s, 0) * CFrame.Angles(0, math.rad(45), math.rad(12)), Color3.fromRGB(190, 240, 255), { Glass = true, Transparency = 0.2 })
-			elseif biome == 5 then -- 해파리 동굴: 빛 점
-				ball(m, 0.35 * s, cf * CFrame.new(0, 0.15 * s, 0), Color3.fromRGB(120, 255, 230), { Glow = true })
-			elseif biome == 6 then -- 심해: 빛나는 점선
-				ball(m, 0.25 * s, cf * CFrame.new(0, 0.1 * s, 0), Color3.fromRGB(80, 220, 255), { Glow = true })
-			elseif biome == 7 then -- 용암: 불꽃
-				P(m, Vector3.new(0.3, 0.9, 0.3) * s, cf * CFrame.new(0, 0.4 * s, 0), Color3.fromRGB(255, 110, 20), { Glow = true })
-			elseif biome == 8 then -- 잃어버린 도시: 금 장식
-				P(m, Vector3.new(0.6, 0.3, 0.6) * s, cf * CFrame.new(0, 0.1 * s, 0), GOLD)
-			end
+-------------------------------------------------------------------------------
+-- 둥글게: 네모 블록 파트를 타원체로 (SpecialMesh 구) 바꿔 네모네모하지 않게
+-------------------------------------------------------------------------------
+local function roundParts(model)
+	for _, d in model:GetDescendants() do
+		if d.ClassName == "Part" and d.Shape == Enum.PartType.Block and not d:GetAttribute("KeepBlock") and not d:FindFirstChildOfClass("SpecialMesh") then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = d
 		end
 	end
-	if biome == 7 then
-		-- 용암 갈라짐 줄무늬
-		P(m, Vector3.new(0.1, 0.1, info.Len * 0.6), info.Side * CFrame.new(0.05 * s, 0, 0), Color3.fromRGB(255, 90, 20), { Glow = true })
-	elseif biome == 5 then
-		P(m, Vector3.new(0.08, 0.08, info.Len * 0.6), info.Side * CFrame.new(0.05 * s, 0, 0), Color3.fromRGB(150, 255, 240), { Glow = true })
-	elseif biome == 8 and f.Rarity >= 5 then
-		P(m, Vector3.new(0.12, 0.4, info.Len * 0.4), info.Side * CFrame.new(0.06 * s, 0, 0), GOLD)
+end
+
+-- 파트 역할 (B.fish 는 Role 을 붙이고, 다른 종류는 크기/색으로 짐작)
+local function roleOf(p: BasePart, s: number, biggest: number)
+	local role = p:GetAttribute("Role")
+	if role then
+		return role
 	end
+	if p.Color == WHITE or p.Color == BLACK then
+		return "Eye"
+	end
+	local size = p.Size
+	local minDim = math.min(size.X, size.Y, size.Z)
+	if minDim < 0.2 * s then
+		return "Fin"
+	end
+	if size.X * size.Y * size.Z >= biggest * 0.12 then
+		return "Body"
+	end
+	return "Pattern"
+end
+
+-------------------------------------------------------------------------------
+-- 바이옴 테마: 물고기 몸 자체를 그 바이옴다운 재질로 (빛나는 물고기는 몸이 빛나게, 얼음은 유리 몸...)
+-------------------------------------------------------------------------------
+local function applyTheme(model, f, s, info, body)
+	local theme = themeOf(f)
+	local rng = styleRng(f)
+	local parts = {}
+	local biggest = 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+			biggest = math.max(biggest, d.Size.X * d.Size.Y * d.Size.Z)
+		end
+	end
+	local bodies = {}
+	for _, p in parts do
+		local role = roleOf(p, s, biggest)
+		p:SetAttribute("Role", role)
+		if role == "Body" then
+			table.insert(bodies, p)
+		end
+		if p:GetAttribute("Glow") or role == "Eye" then
+			continue
+		end
+		if theme.Dull then
+			p.Color = p.Color:Lerp(Color3.fromRGB(120, 115, 105), theme.Dull)
+		end
+		if theme.Dark and role ~= "Pattern" then
+			p.Color = darker(p.Color, theme.Dark)
+		end
+		if theme.Black and (role == "Body" or role == "Belly") then
+			p.Color = Color3.fromRGB(22, 12, 34)
+		end
+		if theme.Space and (role == "Body" or role == "Belly") then
+			p.Color = Color3.fromRGB(22, 22, 60):Lerp(p.Color, 0.15)
+			p.Material = Enum.Material.SmoothPlastic
+		end
+		if theme.Basalt and (role == "Body") then
+			p.Color = Color3.fromRGB(48, 32, 30)
+			p.Material = Enum.Material.Slate
+		end
+		if theme.Basalt and (role == "Belly" or role == "Fin") then
+			-- 배와 지느러미는 마그마처럼 빛남
+			p.Color = if role == "Belly" then Color3.fromRGB(255, 120, 30) else Color3.fromRGB(255, 80, 20)
+			p.Material = Enum.Material.Neon
+			p.Transparency = if role == "Fin" then 0.25 else 0
+		end
+		if theme.Marble then
+			if role == "Body" or role == "Belly" then
+				p.Color = p.Color:Lerp(Color3.fromRGB(245, 242, 235), 0.55)
+				p.Material = Enum.Material.Marble
+			elseif role == "Fin" then
+				p.Color = GOLD
+				p.Material = Enum.Material.Foil
+			end
+		end
+		if theme.Pearl and (role == "Body" or role == "Belly") then
+			p.Material = Enum.Material.SmoothPlastic
+			p.Reflectance = 0.25
+		end
+		if theme.Glass then
+			p.Material = Enum.Material.Glass
+			p.Color = lighter(p.Color, 0.3)
+			p.Transparency = math.max(p.Transparency, if role == "Fin" then theme.Glass + 0.2 else theme.Glass)
+			if theme.Shards then
+				p.Reflectance = 0.3
+			end
+		end
+		if theme.Neon then
+			-- 처음부터 빛나는 몸 (반투명 네온)
+			p.Material = Enum.Material.Neon
+			p.Transparency = math.max(p.Transparency, if role == "Fin" then 0.5 else theme.Neon)
+		end
+		if theme.Ghost then
+			if role == "Body" or role == "Belly" or role == "Fin" then
+				p.Color = Color3.fromRGB(170, 255, 235)
+				p.Material = Enum.Material.Glass
+				p.Transparency = if role == "Fin" then 0.75 else 0.6
+			end
+		end
+		if (theme.Electric or theme.Black or theme.Space) and role == "Fin" then
+			p.Material = Enum.Material.Neon
+			p.Color = if theme.Electric then Color3.fromRGB(120, 220, 255) elseif theme.Black then Color3.fromRGB(170, 60, 255) else lighter(p.Color, 0.2)
+			p.Transparency = math.max(p.Transparency, 0.45)
+		end
+	end
+
+	local main = body
+	local mainSize = body.Size
+	-- 테마별 덧붙이는 것 (모두 몸 표면에 붙음)
+	if theme.Ghost then
+		-- 투명한 몸 안에 뼈: 등뼈 + 갈비뼈
+		local len = info.Len * 0.8
+		P(model, Vector3.new(0.12 * s, 0.12 * s, len), main.CFrame, Color3.fromRGB(240, 235, 220), { Role = "Bone" })
+		for i = 0, 4 do
+			local z = (-0.3 + i * 0.13) * len
+			local k = math.clamp(z / (mainSize.Z / 2), -0.9, 0.9)
+			local h = mainSize.Y * 0.8 * math.sqrt(1 - k * k)
+			P(model, Vector3.new(mainSize.X * 0.7 * math.sqrt(1 - k * k), h, 0.08 * s), main.CFrame * CFrame.new(0, 0, z), Color3.fromRGB(240, 235, 220), { Role = "Bone", Transparency = 0.1 })
+		end
+		local spirit = Instance.new("ParticleEmitter")
+		spirit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		spirit.Color = ColorSequence.new(Color3.fromRGB(150, 255, 230))
+		spirit.LightEmission = 1
+		spirit.Rate = 6
+		spirit.Lifetime = NumberRange.new(0.8, 1.4)
+		spirit.Speed = NumberRange.new(0.3, 0.8)
+		spirit.Acceleration = Vector3.new(0, 1.5, 0)
+		spirit.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3 * s), NumberSequenceKeypoint.new(1, 0) })
+		spirit.Parent = main
+		addLight(main, Color3.fromRGB(150, 255, 230), 8, 1)
+	end
+	if theme.Shell then
+		-- 몸을 감싸는 빛 껍질 (일렁이는 포스필드)
+		for _, b in bodies do
+			local shell = b:Clone()
+			for _, child in shell:GetChildren() do
+				if not child:IsA("SpecialMesh") then
+					child:Destroy()
+				end
+			end
+			shell.Size = b.Size * 1.1
+			shell.Material = Enum.Material.ForceField
+			shell.Color = theme.Shell
+			shell.Transparency = 0
+			shell:SetAttribute("NoMutate", true)
+			shell:SetAttribute("Role", "Shell")
+			shell.Parent = model
+		end
+		addLight(main, theme.Shell, 10, 1.5)
+	end
+	if theme.Shards and info.Back then
+		for i, cf in info.Back do
+			local h = (0.6 + rng:NextNumber() * 0.5) * s
+			P(model, Vector3.new(0.3 * s, h, 0.3 * s), cf * CFrame.new(0, h * 0.35, 0) * CFrame.Angles(math.rad(-15 + i * 8), math.rad(45), 0), lighter(f.Color, 0.4), { Block = true, Glass = true, Transparency = 0.15, Role = "Shard" })
+		end
+	end
+	if theme.Neon or theme.Electric then
+		addLight(main, f.Color, 10, 1.5)
+	end
+	if theme.Electric then
+		local zap = Instance.new("ParticleEmitter")
+		zap.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		zap.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 240, 80))
+		zap.LightEmission = 1
+		zap.Rate = 10
+		zap.Lifetime = NumberRange.new(0.1, 0.25)
+		zap.Speed = NumberRange.new(6, 10)
+		zap.SpreadAngle = Vector2.new(180, 180)
+		zap.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4 * s), NumberSequenceKeypoint.new(1, 0) })
+		zap.Parent = main
+	end
+	if f.BiomeId == "Wreck" then
+		-- 따개비 (등과 옆구리에 붙음)
+		for _ = 1, 6 do
+			local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.2, 1), rng:NextNumber(-0.6, 0.6))
+			ball(model, rng:NextNumber(0.15, 0.28) * s, onSurface(main.CFrame, mainSize, dir), Color3.fromRGB(200, 195, 180), { Role = "Pattern" })
+		end
+	elseif f.BiomeId == "Vent" then
+		local smoke = Instance.new("Smoke")
+		smoke.Color = Color3.fromRGB(70, 65, 60)
+		smoke.Opacity = 0.12
+		smoke.RiseVelocity = 1.5
+		smoke.Size = 0.8 + s
+		smoke.Parent = main
+	elseif f.BiomeId == "Lava" then
+		addLight(main, Color3.fromRGB(255, 110, 30), 10, 1.6)
+	elseif f.BiomeId == "Cosmic" and not info.Fish then
+		for _ = 1, 10 do
+			local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.5, 1), rng:NextNumber(-1, 1))
+			ball(model, rng:NextNumber(0.08, 0.16) * s, onSurface(main.CFrame, mainSize, dir), WHITE, { Glow = true, Role = "Pattern" })
+		end
+	elseif f.BiomeId == "Ice" then
+		local frost = Instance.new("ParticleEmitter")
+		frost.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		frost.Color = ColorSequence.new(Color3.fromRGB(230, 250, 255))
+		frost.LightEmission = 0.6
+		frost.Rate = 3
+		frost.Lifetime = NumberRange.new(0.8, 1.4)
+		frost.Speed = NumberRange.new(0.2, 0.6)
+		frost.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25 * s), NumberSequenceKeypoint.new(1, 0) })
+		frost.Parent = main
+	end
+	roundParts(model) -- 새로 붙인 뼈 등도 둥글게
+end
+
+-- 테마에 맞는 장식 재질/색 (뿔, 가시, 날개)
+local function ornamentStyle(f, rc)
+	local id = f.BiomeId
+	if id == "Ice" or id == "Crystal" then
+		return { Color = Color3.fromRGB(200, 245, 255), Glass = true, Transparency = 0.15 }
+	elseif id == "Lava" or id == "Vent" then
+		return { Color = Color3.fromRGB(255, 110, 30), Glow = true }
+	elseif id == "Bone" then
+		return { Color = Color3.fromRGB(240, 235, 220) }
+	elseif id == "Ruins" or id == "Pearl" then
+		return { Color = if id == "Ruins" then GOLD else Color3.fromRGB(255, 240, 250), Mat = if id == "Ruins" then "Foil" else nil }
+	elseif id == "Glow" or id == "Storm" or id == "Void" or id == "Cosmic" or id == "Abyss" then
+		return { Color = lighter(f.Color, 0.3), Glow = true, Transparency = 0.2 }
+	end
+	return { Color = lighter(rc, 0.35) }
 end
 
 -------------------------------------------------------------------------------
 -- 꾸밈 장식: 얕은 곳의 흔한 물고기는 아무것도 없이 자연스럽게,
--- 깊은 바이옴 + 좋은 등급일수록 (fancyOf) 하나씩 더 붙어서 멋있어진다.
--- 장식은 모두 몸 표면(머리 위, 등, 옆구리)에 뿌리가 붙어 있다 (둥둥 떠다니지 않음).
---   2~   : 지느러미 끝 색 (꼬리지느러미 안에서)
---   3~   : 은은한 반짝이
---   4.5~ : 길게 흐르는 꼬리 (꼬리지느러미 안에서)
---   5~   : 등 가시, 빛
---   6~   : 머리 뿔
---   7~   : 오라, 지느러미 끝이 빛남
---   8~   : 금속 갑옷 (머리, 옆구리)
---   9~   : 깃털 날개, 빛나는 눈
---   10~  : 후광 (머리 위 빛 고리), 반짝이
---   11~  : 왕관, 불꽃 (천상 등급 이상)
---   무한 : 모든 장식이 무지개
+-- 깊은 바이옴 + 좋은 등급일수록 (fancyOf) 하나씩 더 붙는다. 재질과 색은 바이옴 테마를 따른다.
+-- 장식은 모두 몸 표면(머리 위, 등, 옆구리)에 뿌리가 붙어 있다.
+--   2~ 지느러미 끝 색 / 3~ 반짝이 / 4.5~ 긴 꼬리 / 5~ 등 가시 / 6~ 뿔 / 7~ 오라
+--   8~ 머리 볏 / 9~ 날개 / 10~ 후광 / 11~ 왕관, 불꽃 / 무한: 무지개
 -------------------------------------------------------------------------------
-local function rarityOrnaments(m, f, s, info, c, body)
+local function rarityOrnaments(m, f, s, info, _c, body)
 	local r = f.Rarity
 	local fancy = fancyOf(f)
 	local rc = Rarities.List[r].Color
 	local rainbow = r >= 12
+	local st = ornamentStyle(f, rc)
 	local function colorAt(i)
-		return if rainbow then RAINBOW[(i - 1) % #RAINBOW + 1] else rc
+		return if rainbow then RAINBOW[(i - 1) % #RAINBOW + 1] else st.Color
+	end
+	local function opts(extra)
+		local o = { Glow = st.Glow, Glass = st.Glass, Transparency = st.Transparency, Mat = st.Mat, Role = "Ornament" }
+		for k, v in extra or {} do
+			o[k] = v
+		end
+		return o
 	end
 	local head = info.Head
 	local sideX = math.abs(info.Side.Position.X)
@@ -713,7 +1111,7 @@ local function rarityOrnaments(m, f, s, info, c, body)
 		local sparkle = Instance.new("ParticleEmitter")
 		sparkle.Name = "Shimmer"
 		sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		sparkle.Color = ColorSequence.new(rc)
+		sparkle.Color = ColorSequence.new(st.Color, rc)
 		sparkle.LightEmission = 0.8
 		sparkle.Rate = 2 + fancy
 		sparkle.Lifetime = NumberRange.new(0.5, 1)
@@ -723,30 +1121,26 @@ local function rarityOrnaments(m, f, s, info, c, body)
 		sparkle.Parent = body
 	end
 
-	-- 등 가시: 등 표면에서 자라남 (깊을수록 크리스탈)
+	-- 등 가시: 등 표면에서 뒤로 누운 가시 (뿌리가 몸 안)
 	if fancy >= 5 then
 		for i, cf in info.Back do
-			local h = (0.5 + fancy * 0.06) * s
-			local crystal = fancy >= 8
-			P(m, Vector3.new(0.26 * s, h, 0.26 * s), cf * CFrame.new(0, h * 0.42, 0) * CFrame.Angles(math.rad(-15), math.rad(45), 0), if crystal then colorAt(i) else darker(c, 0.3), { Glass = crystal, Transparency = if crystal then 0.15 else 0 })
-			if crystal then
-				P(m, Vector3.new(0.1 * s, h * 0.8, 0.1 * s), cf * CFrame.new(0, h * 0.42, 0) * CFrame.Angles(math.rad(-15), 0, 0), lighter(colorAt(i), 0.5), { Glow = true })
-			end
+			local h = (0.45 + fancy * 0.05) * s
+			P(m, Vector3.new(0.16 * s, h, 0.3 * s), cf * CFrame.Angles(math.rad(35), 0, 0) * CFrame.new(0, h * 0.35, 0), colorAt(i), opts())
 		end
 		if not body:FindFirstChildOfClass("PointLight") then
-			addLight(body, rc, 8 + s * 2, 1 + fancy * 0.1)
+			addLight(body, st.Color, 8 + s * 2, 1 + fancy * 0.08)
 		end
 	end
 
-	-- 머리 뿔: 머리 위에서 뒤로 휘어짐
+	-- 머리 뿔: 머리 위에서 뒤로 휘어짐 (세 마디)
 	if fancy >= 6 then
 		for _, side in { -1, 1 } do
-			local cf = head * CFrame.new(side * 0.22 * s, -0.05 * s, 0.05 * s) * CFrame.Angles(math.rad(40), math.rad(side * 18), 0)
+			local cf = head * CFrame.new(side * 0.2 * s, -0.06 * s, 0.05 * s) * CFrame.Angles(math.rad(45), math.rad(side * 18), 0)
 			for seg = 1, 3 do
-				local len = (0.35 + fancy * 0.02) * s
-				local t = (0.24 - seg * 0.05) * s
-				P(m, Vector3.new(t, t, len), cf * CFrame.new(0, 0, len / 2), if seg == 3 then lighter(rc, 0.4) else lighter(c, 0.7), { Glow = seg == 3 and fancy >= 8 })
-				cf = cf * CFrame.new(0, 0, len * 0.9) * CFrame.Angles(math.rad(-22), 0, 0)
+				local len = (0.32 + fancy * 0.02) * s
+				local t = (0.22 - seg * 0.05) * s
+				P(m, Vector3.new(t, t, len * 1.15), cf * CFrame.new(0, 0, len / 2), colorAt(seg), opts())
+				cf = cf * CFrame.new(0, 0, len * 0.85) * CFrame.Angles(math.rad(-25), 0, 0)
 			end
 		end
 	end
@@ -755,7 +1149,7 @@ local function rarityOrnaments(m, f, s, info, c, body)
 		local aura = Instance.new("ParticleEmitter")
 		aura.Name = "Aura"
 		aura.LightEmission = 1
-		aura.Color = if rainbow then ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.33, RAINBOW[3]), ColorSequenceKeypoint.new(0.66, RAINBOW[5]), ColorSequenceKeypoint.new(1, RAINBOW[6]) }) else ColorSequence.new(rc)
+		aura.Color = if rainbow then ColorSequence.new({ ColorSequenceKeypoint.new(0, RAINBOW[1]), ColorSequenceKeypoint.new(0.33, RAINBOW[3]), ColorSequenceKeypoint.new(0.66, RAINBOW[5]), ColorSequenceKeypoint.new(1, RAINBOW[6]) }) else ColorSequence.new(st.Color, rc)
 		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 * s), NumberSequenceKeypoint.new(1, 0) })
 		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
 		aura.Lifetime = NumberRange.new(0.8, 1.6)
@@ -765,37 +1159,32 @@ local function rarityOrnaments(m, f, s, info, c, body)
 		aura.Parent = body
 	end
 
-	-- 금속 갑옷: 머리 위 판 + 옆구리 판 (몸에 딱 붙음)
+	-- 머리 볏 (부채처럼 펼친 얇은 지느러미 3장)
 	if fancy >= 8 then
-		local metal = if f.Biome == 8 or fancy >= 11 then GOLD else Color3.fromRGB(190, 195, 210)
-		P(m, Vector3.new(sideX * 1.6, 0.16 * s, 0.8 * s), head * CFrame.new(0, 0.04 * s, 0.1 * s), metal, { Mat = "Foil" })
-		for _, side in { -1, 1 } do
-			P(m, Vector3.new(0.08 * s, H * 0.55, 0.6 * s), CFrame.new(side * (sideX + 0.03 * s), sideY + H * 0.05, -info.Len * 0.18), metal, { Mat = "Foil" })
-			P(m, Vector3.new(0.09 * s, H * 0.12, 0.62 * s), CFrame.new(side * (sideX + 0.04 * s), sideY + H * 0.28, -info.Len * 0.18), colorAt(side + 2), { Glow = true })
+		for k = -1, 1 do
+			local cf = head * CFrame.new(0, -0.08 * s, 0.1 * s) * CFrame.Angles(math.rad(-60 + k * 22), 0, 0)
+			P(m, Vector3.new(0.05 * s, 0.35 * s, (0.7 + (1 - math.abs(k)) * 0.3) * s), cf * CFrame.new(0, 0, 0.35 * s), colorAt(k + 2), opts({ Transparency = math.max(st.Transparency or 0, 0.15) }))
 		end
 	end
 
-	-- 깃털 날개: 옆구리 표면에 뿌리
+	-- 날개: 옆구리 표면에 뿌리 (테마 재질)
 	if fancy >= 9 then
 		local wingScale = 0.8 + (fancy - 9) * 0.15
 		for _, side in { -1, 1 } do
-			local root = CFrame.new(side * sideX * 0.9, sideY + H * 0.25, -info.Len * 0.05)
-			for layer = 0, 1 do
-				for k = 0, 4 do
-					local len = (1.2 + k * 0.3 - layer * 0.3) * s * wingScale
-					local cf = root * CFrame.Angles(0, 0, side * math.rad(18 + k * 13 + layer * 6)) * CFrame.Angles(math.rad(-6 + k * 6), 0, 0)
-					local color = if layer == 0 then WHITE else colorAt(k + 1)
-					P(m, Vector3.new(len, 0.06 * s, (0.4 - layer * 0.08) * s), cf * CFrame.new(side * len / 2, layer * 0.07 * s, layer * 0.12 * s), color, { Glow = layer == 1 and fancy >= 10, Transparency = layer * 0.1 })
-				end
+			local root = CFrame.new(side * sideX * 0.85, sideY + H * 0.2, -info.Len * 0.05)
+			for k = 0, 4 do
+				local len = (1.1 + k * 0.28) * s * wingScale
+				local cf = root * CFrame.Angles(0, 0, side * math.rad(18 + k * 13)) * CFrame.Angles(math.rad(-6 + k * 6), 0, 0)
+				P(m, Vector3.new(len, 0.06 * s, 0.42 * s), cf * CFrame.new(side * len * 0.45, 0, 0), if k % 2 == 0 then colorAt(k + 1) else lighter(colorAt(k + 1), 0.4), opts({ Transparency = math.max(st.Transparency or 0, 0.1) }))
 			end
 		end
 	end
 
-	-- 후광: 머리 위의 빛 고리 (신비한 빛이라 떠 있어도 됨)
+	-- 후광: 머리 위의 빛 고리
 	if fancy >= 10 then
-		for i = 0, 11 do
-			local a = i / 12 * math.pi * 2
-			P(m, Vector3.new(0.2, 0.08, 0.36) * s, head * CFrame.new(math.cos(a) * 0.6 * s, 0.9 * s, math.sin(a) * 0.6 * s) * CFrame.Angles(0, -a, 0), if rainbow then colorAt(i) else Color3.fromRGB(255, 245, 180), { Glow = true })
+		for i = 0, 13 do
+			local a = i / 14 * math.pi * 2
+			P(m, Vector3.new(0.18, 0.08, 0.34) * s, head * CFrame.new(math.cos(a) * 0.6 * s, 0.9 * s, math.sin(a) * 0.6 * s) * CFrame.Angles(0, -a, 0), if rainbow then colorAt(i) else Color3.fromRGB(255, 245, 180), { Glow = true, Role = "Ornament" })
 		end
 		local sparkles = Instance.new("Sparkles")
 		sparkles.SparkleColor = rc
@@ -804,12 +1193,12 @@ local function rarityOrnaments(m, f, s, info, c, body)
 
 	-- 왕관 (머리 위에 얹음) + 불꽃
 	if fancy >= 11 then
-		P(m, Vector3.new(0.9 * s, 0.14 * s, 0.7 * s), head * CFrame.new(0, 0.07 * s, -0.05 * s), GOLD, { Mat = "Foil" })
+		P(m, Vector3.new(0.85 * s, 0.16 * s, 0.7 * s), head * CFrame.new(0, 0.06 * s, -0.05 * s), GOLD, { Mat = "Foil", Role = "Ornament", Block = true })
 		for i = 0, 4 do
 			local a = (i - 2) * 0.4
-			wedgeFin(m, Vector3.new(0.1 * s, (0.35 + (if i == 2 then 0.2 else 0)) * s, 0.22 * s), head * CFrame.new(math.sin(a) * 0.4 * s, 0.3 * s + (if i == 2 then 0.1 * s else 0), -math.cos(a) * 0.25 * s) * CFrame.Angles(0, a, 0), GOLD, false)
+			wedgeFin(m, Vector3.new(0.1 * s, (0.35 + (if i == 2 then 0.2 else 0)) * s, 0.22 * s), head * CFrame.new(math.sin(a) * 0.38 * s, 0.3 * s + (if i == 2 then 0.1 * s else 0), -math.cos(a) * 0.25 * s) * CFrame.Angles(0, a, 0), GOLD, false)
 		end
-		ball(m, 0.2 * s, head * CFrame.new(0, 0.2 * s, -0.42 * s), colorAt(3), { Glow = true })
+		ball(m, 0.2 * s, head * CFrame.new(0, 0.22 * s, -0.42 * s), colorAt(3), { Glow = true, Role = "Ornament" })
 		if r >= 10 then
 			local fire = Instance.new("Fire")
 			fire.Color = rc
@@ -817,31 +1206,6 @@ local function rarityOrnaments(m, f, s, info, c, body)
 			fire.Size = 2 + s * 1.2
 			fire.Heat = 5
 			fire.Parent = body
-		end
-	end
-
-	-- 바이옴 특별 효과 (깊고 좋은 물고기)
-	if fancy >= 8 then
-		if f.Biome == 7 and fancy < 11 then
-			local fire = Instance.new("Fire")
-			fire.Color = Color3.fromRGB(255, 120, 30)
-			fire.SecondaryColor = Color3.fromRGB(255, 220, 80)
-			fire.Size = 1.5 + s
-			fire.Heat = 4
-			fire.Parent = body
-		elseif f.Biome == 4 and fancy < 11 then
-			-- 얼음 왕관 (머리 위에 박힘)
-			for i = 0, 5 do
-				local a = i / 6 * math.pi * 2
-				P(m, Vector3.new(0.22, 0.8, 0.22) * s, head * CFrame.new(math.cos(a) * 0.35 * s, 0.32 * s, math.sin(a) * 0.35 * s) * CFrame.Angles(math.cos(a) * 0.3, 0, math.sin(a) * 0.3), Color3.fromRGB(200, 245, 255), { Glass = true, Transparency = 0.1 })
-			end
-		elseif f.Biome == 6 then
-			local smoke = Instance.new("Smoke")
-			smoke.Color = Color3.fromRGB(40, 20, 70)
-			smoke.Opacity = 0.15
-			smoke.RiseVelocity = 1
-			smoke.Size = 1 + s
-			smoke.Parent = body
 		end
 	end
 end
@@ -1013,9 +1377,9 @@ function FishModel.Build(fish, showLabel: boolean?)
 		model = Instance.new("Model")
 		local builder = B[fish.Kind] or B.fish
 		local body, info = builder(model, fish.Color, scale, fish)
-		biomeAccent(model, fish, scale, info)
 		rarityOrnaments(model, fish, scale, info, fish.Color, body)
 		model.PrimaryPart = body
+		roundParts(model)
 		Lego.Apply(model)
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") then
@@ -1026,6 +1390,7 @@ function FishModel.Build(fish, showLabel: boolean?)
 				end
 			end
 		end
+		applyTheme(model, fish, scale, info, body)
 		if fish.Mutation then
 			applyMutation(model, body, fish.Mutation, scale, info)
 		end

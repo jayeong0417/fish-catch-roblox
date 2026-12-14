@@ -26,6 +26,7 @@ local Format = require(Shared.Format)
 local Fishing = require(Shared.Fishing)
 local Baits = require(Shared.Baits)
 local Mutations = require(Shared.Mutations)
+local CastFx = require(script.Parent:WaitForChild("CastFx"))
 local DiveFx = require(script.Parent:WaitForChild("DiveFx"))
 
 local FishingFx = {}
@@ -227,6 +228,10 @@ local function destroyCast(cast)
 		cast.Dive:Destroy()
 		cast.Dive = nil
 	end
+	if cast.CastFx then
+		cast.CastFx:Destroy()
+		cast.CastFx = nil
+	end
 	for _, key in { "Bait", "A0", "FishModel" } do
 		if cast[key] then
 			cast[key]:Destroy()
@@ -413,137 +418,20 @@ local function onBaitFx(info)
 		beam.Parent = bait
 		cast.Beam = beam
 	end
-	-- 날아가는 미끼 이펙트: 빛나는 꼬리(무지개빛 그라데이션), 반짝이, 빛, 손에서 터지는 빛 고리
+	-- 날아가는 미끼 연출 (미끼 종류마다 다른 느낌, 던질 때마다 다른 비행 모양 → CastFx)
 	local baitInfo = Baits.Get(info.BaitId) or Baits.Get(Baits.Default)
 	local baitColor = baitInfo.Color
-	local root = bait.PrimaryPart
-	local t0 = Instance.new("Attachment")
-	t0.Position = Vector3.new(0, 0.35, 0)
-	t0.Parent = root
-	local t1 = Instance.new("Attachment")
-	t1.Position = Vector3.new(0, -0.35, 0)
-	t1.Parent = root
-	local flightTrail = Instance.new("Trail")
-	flightTrail.Attachment0 = t0
-	flightTrail.Attachment1 = t1
-	flightTrail.Lifetime = 0.35
-	flightTrail.LightEmission = 1
-	flightTrail.FaceCamera = true
-	flightTrail.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(0.4, baitColor), ColorSequenceKeypoint.new(1, baitColor:Lerp(Color3.fromRGB(80, 180, 255), 0.5)) })
-	flightTrail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
-	flightTrail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0) })
-	flightTrail.Parent = root
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	sparks.LightEmission = 1
-	sparks.Color = ColorSequence.new(Color3.new(1, 1, 1), baitColor)
-	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
-	sparks.Lifetime = NumberRange.new(0.25, 0.5)
-	sparks.Speed = NumberRange.new(1, 3)
-	sparks.SpreadAngle = Vector2.new(180, 180)
-	sparks.Rate = 60
-	sparks.Parent = root
-	local glow = Instance.new("PointLight")
-	glow.Color = baitColor
-	glow.Range = 10
-	glow.Brightness = 2
-	glow.Parent = root
-	cast.FlightFx = { flightTrail, sparks, glow }
-	-- 무지개 미끼는 꼬리도 무지개
-	if baitInfo.Rainbow then
-		flightTrail.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 60, 60)),
-			ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 160, 30)),
-			ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 230, 50)),
-			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(60, 220, 90)),
-			ColorSequenceKeypoint.new(0.8, Color3.fromRGB(60, 140, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 80, 255)),
-		})
-	end
-	-- 미끼 주위를 빙글빙글 도는 빛 구슬 (좋은 미끼일수록 많이), 각자 빛 꼬리
-	local orbiters = {}
-	local orbitCount = 2 + math.floor((baitInfo.Tier or 1) / 3)
-	for i = 1, orbitCount do
-		local orb = Instance.new("Part")
-		orb.Anchored = true
-		orb.CanCollide = false
-		orb.CanQuery = false
-		orb.CastShadow = false
-		orb.Shape = Enum.PartType.Ball
-		orb.Material = Enum.Material.Neon
-		orb.Size = Vector3.one * 0.35
-		orb.Color = if i % 2 == 0 then Color3.new(1, 1, 1) else baitColor
-		orb.CFrame = root.CFrame
-		local oa0 = Instance.new("Attachment")
-		oa0.Position = Vector3.new(0, 0.15, 0)
-		oa0.Parent = orb
-		local oa1 = Instance.new("Attachment")
-		oa1.Position = Vector3.new(0, -0.15, 0)
-		oa1.Parent = orb
-		local otrail = Instance.new("Trail")
-		otrail.Attachment0 = oa0
-		otrail.Attachment1 = oa1
-		otrail.Lifetime = 0.25
-		otrail.LightEmission = 1
-		otrail.FaceCamera = true
-		otrail.Color = ColorSequence.new(orb.Color, baitColor)
-		otrail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
-		otrail.Parent = orb
-		orb.Parent = fxFolder
-		table.insert(orbiters, orb)
-		table.insert(cast.FlightFx, orb)
-	end
-	cast.Orbiters = orbiters
-	-- 손에서 터지는 반짝이 폭발
-	do
-		local holder = Instance.new("Part")
-		holder.Anchored = true
-		holder.CanCollide = false
-		holder.CanQuery = false
-		holder.Transparency = 1
-		holder.Size = Vector3.one * 0.2
-		holder.CFrame = CFrame.new(info.Start)
-		holder.Parent = fxFolder
-		local pop = Instance.new("ParticleEmitter")
-		pop.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		pop.LightEmission = 1
-		pop.Color = ColorSequence.new(Color3.new(1, 1, 1), baitColor)
-		pop.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
-		pop.Lifetime = NumberRange.new(0.3, 0.6)
-		pop.Speed = NumberRange.new(10, 22)
-		pop.Drag = 4
-		pop.SpreadAngle = Vector2.new(180, 180)
-		pop.Rate = 0
-		pop.Parent = holder
-		pop:Emit(30 + (baitInfo.Tier or 1) * 4)
-		task.delay(0.8, function()
-			holder:Destroy()
-		end)
-	end
+	local castFx = CastFx.new(fxFolder, bait, baitInfo, info, isMine, shake)
+	cast.CastFx = castFx
 	if isMine then
-		camFov = defaultFov + 16 -- 휙! 화면이 확 넓어졌다가 돌아옴
-	end
-	do
-		-- 손에서 퍼지는 빛 고리 2겹
-		for k = 0, 1 do
-			local ring = Instance.new("Part")
-			ring.Anchored = true
-			ring.CanCollide = false
-			ring.CanQuery = false
-			ring.CastShadow = false
-			ring.Shape = Enum.PartType.Cylinder
-			ring.Material = Enum.Material.Neon
-			ring.Color = if k == 0 then Color3.new(1, 1, 1) else baitColor
-			ring.Transparency = 0.2
-			ring.Size = Vector3.new(0.1, 0.8, 0.8)
-			local ringDir = (info.Surface - info.Start)
-			ringDir = if ringDir.Magnitude > 0.1 then ringDir.Unit else Vector3.new(0, 0, -1)
-			ring.CFrame = CFrame.lookAt(info.Start, info.Start + ringDir) * CFrame.Angles(0, math.rad(90), 0)
-			ring.Parent = fxFolder
-			TweenService:Create(ring, TweenInfo.new(0.35 + k * 0.15, Enum.EasingStyle.Quad), { Size = Vector3.new(0.1, 6 + k * 3, 6 + k * 3), Transparency = 1 }):Play()
-			task.delay(0.6, function()
-				ring:Destroy()
-			end)
+		-- 카메라가 미끼 뒤를 바짝 따라간다
+		camFov = defaultFov + 20
+		camSmooth = 11
+		local fd = castFx.Dir
+		camFn = function(now)
+			local p = baitPos(cast)
+			local roll = CFrame.Angles(0, 0, math.sin(now * 7) * 0.05)
+			return CFrame.lookAt(p - fd * 11 + Vector3.new(0, 5, 0), p + fd * 4 - Vector3.new(0, 1, 0)) * roll
 		end
 	end
 
@@ -556,60 +444,24 @@ local function onBaitFx(info)
 		local pos
 		if t < flight then
 			local a = t / flight
-			pos = start:Lerp(surface, a) + Vector3.new(0, 24 * a * (1 - a), 0)
-			-- 빛 구슬이 미끼 주위를 돈다
-			for i, orb in cast.Orbiters or {} do
-				local ang = t * 14 + i / #cast.Orbiters * math.pi * 2
-				local r = 1.1 + 0.3 * math.sin(t * 9 + i)
-				orb.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * r, math.sin(ang * 0.7) * 0.6, math.sin(ang) * r))
-			end
-			-- 잔상 (빛 방울이 남았다가 사라짐)
-			cast.GhostT = (cast.GhostT or 0) + dt
-			if cast.GhostT > 0.04 then
-				cast.GhostT = 0
-				local ghost = Instance.new("Part")
-				ghost.Anchored = true
-				ghost.CanCollide = false
-				ghost.CanQuery = false
-				ghost.CastShadow = false
-				ghost.Shape = Enum.PartType.Ball
-				ghost.Material = Enum.Material.Neon
-				ghost.Color = baitColor
-				ghost.Transparency = 0.35
-				ghost.Size = Vector3.one * 0.9
-				ghost.CFrame = CFrame.new(pos)
-				ghost.Parent = fxFolder
-				TweenService:Create(ghost, TweenInfo.new(0.3), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
-				task.delay(0.32, function()
-					ghost:Destroy()
-				end)
-			end
+			pos = start:Lerp(surface, a) + Vector3.new(0, castFx.Arc * a * (1 - a), 0) + castFx:PathOffset(t, a)
+			castFx:Update(t, a, pos, dt)
 			if isMine then
-				camFov = defaultFov + 16 * (1 - a)
+				camFov = defaultFov + 20 * (1 - a)
 			end
 		elseif t < flight + sink then
 			if not splashed then
 				splashed = true
-				-- 날아가는 이펙트 끄기 (물속에서는 물 가르기 이펙트)
-				for _, fx in cast.FlightFx or {} do
-					if fx:IsA("Trail") then
-						fx.Enabled = false
-					elseif fx:IsA("ParticleEmitter") then
-						fx.Rate = 0
-					else
-						fx:Destroy()
-					end
-				end
+				-- 날아가는 이펙트 끄고 착수 폭발 (물속에서는 물 가르기 이펙트)
+				castFx:Splash(surface + Vector3.new(0, 0.3, 0), power)
 				splash(surface + Vector3.new(0, 0.3, 0))
 				task.delay(0.1, splash, surface + Vector3.new(0, 0.35, 0), baitColor)
-				cast.Orbiters = nil
 				if isMine then
 					camFov = defaultFov
 				end
 				DiveFx.Splash(fxFolder, surface + Vector3.new(0, 0.3, 0), power)
 				cast.Dive = DiveFx.new(bait, fxFolder)
 				if isMine then
-					shake(0.5 + 0.6 * power, 0.3) -- 첨벙!
 					-- 카메라가 미끼를 따라 구멍 안으로 내려감 (미끼 위쪽에서 아래를 내려다봄)
 					camSmooth = 9
 					local back = math.min(room(bottom, -dir), 5)
@@ -662,7 +514,7 @@ local function onBaitFx(info)
 				end
 			end
 		end
-		setBait(cast, pos, CFrame.Angles(0, t * 1.5, math.sin(t * 3) * 0.3))
+		setBait(cast, pos, if t < flight then castFx:Rotation(t) else CFrame.Angles(0, t * 1.5, math.sin(t * 3) * 0.3))
 	end)
 end
 

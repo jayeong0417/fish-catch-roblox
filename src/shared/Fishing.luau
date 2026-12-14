@@ -15,8 +15,8 @@ function Fishing.Params(fish)
 	local r = fish.Rarity - 1
 	local b = fish.Biome - 1
 	return {
-		Notes = 3 + math.floor(r * 0.75 + b * 0.15), -- 일반 3개 ~ 무한 12개 정도
-		GrowTime = math.max(0.7, 1.3 - r * 0.045 - b * 0.01), -- 작은 원이 노트 크기가 되기까지 (초)
+		Notes = 3 + math.floor(r * 0.75 + b * 0.075), -- 일반 3개 ~ 무한 12개 정도
+		GrowTime = math.max(0.7, 1.3 - r * 0.045 - b * 0.005), -- 작은 원이 노트 크기가 되기까지 (초)
 		Interval = math.max(0.36, 0.78 - r * 0.032), -- 노트 사이 간격 (초)
 		Window = math.max(0.1, 0.22 - r * 0.009), -- 판정 허용 (초, 앞뒤)
 		Misses = if r >= 6 then 2 else 1, -- 놓쳐도 되는 노트 수
@@ -25,7 +25,7 @@ end
 
 -- 미끼가 깊이 d 까지 내려가는 시간 (내려가는 모습을 보여주니 너무 짧지 않게)
 function Fishing.SinkTime(depth: number): number
-	return 1.2 + depth / 110
+	return 1.2 + depth / 160
 end
 
 -- 파워 게이지: 칸 없이 이어진 바. 끝(파워 1) = 내 힘의 최대 거리, 처음(파워 0) = 그보다 19m 짧게.
@@ -38,7 +38,7 @@ function Fishing.DepthFor(maxDepth: number, power: number): number
 	return maxDepth - (1 - math.clamp(power, 0, 1)) * Fishing.GaugeMeters
 end
 
-Fishing.FlightTime = 0.55 -- 손에서 물까지 날아가는 시간
+Fishing.FlightTime = 1.3 -- 손에서 물까지 날아가는 시간 (멋진 비행 연출을 보여줄 만큼)
 
 -- 낚기 성공 연출 시간 (물고기가 올라오는 시간)
 function Fishing.RiseTime(depth: number): number

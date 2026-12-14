@@ -11,6 +11,6 @@ TestMode.UserIds = {
 }
 
 TestMode.Cash = 1e15 -- 이만큼 아래로 내려가면 다시 채움
-TestMode.Strength = 57600 -- 최대 깊이(495m)에 필요한 힘
+TestMode.Strength = 152100 -- 최대 깊이(795m)에 필요한 힘
 
 return TestMode
